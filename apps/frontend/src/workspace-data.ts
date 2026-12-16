@@ -47,12 +47,42 @@ export type WorkspaceChange =
   | { type: "create"; page: Page }
   | { type: "delete"; id: string }
   | { type: "move"; id: string; parentId: string | null; siblingIds: string[] }
-  | { type: "rename"; id: string; title: string }
-  | { type: "edit"; id: string; document: PageDocument };
+  | { type: "rename"; id: string; title: string; previous: string }
+  | {
+      type: "edit";
+      id: string;
+      document: PageDocument;
+      previous?: PageDocument;
+    };
 
-export type WorkspaceRequest = { type: "load" } | WorkspaceChange;
+export type SyncState =
+  | { state: "checking" }
+  | { state: "signed-out"; message?: string }
+  | { state: "syncing" }
+  | { state: "synced" }
+  | { state: "failed"; message: string; retryAt: number };
+
+export type SyncConflict = { id: number; detail: string };
+
+export type WorkspaceRequest =
+  | { type: "load" }
+  | { type: "login"; credentials: { username: string; password: string } }
+  | { type: "sync"; force?: boolean }
+  | { type: "dismiss-conflict"; id: number }
+  | WorkspaceChange;
 
 export type WorkspaceResponse =
-  | { type: "loaded"; workspace: WorkspaceData }
-  | { type: "saved" }
+  | {
+      type: "loaded" | "saved";
+      workspace: WorkspaceData;
+      conflicts: SyncConflict[];
+    }
+  | {
+      type: "sync-status";
+      status: SyncState;
+      workspace?: WorkspaceData;
+      conflicts: SyncConflict[];
+      pending: boolean;
+    }
+  | { type: "conflicts"; conflicts: SyncConflict[] }
   | { type: "error"; message: string };

@@ -1,0 +1,40 @@
+services:
+  credential-broker:
+    build: ./apps/credential-broker
+    depends_on:
+      - fake-gcs-server
+    environment:
+      AUTH_USERNAME: olanote
+      AUTH_PASSWORD: olanote-local
+      AUTH_USER_ID: owner
+      WORKSPACE_ID: default
+      FRONTEND_ORIGIN: http://localhost:3000
+      GCS_BUCKET: app-storage
+      GCS_EMULATOR_INTERNAL_URL: http://fake-gcs-server:4443
+      GCS_EMULATOR_PUBLIC_URL: http://localhost:4443
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - broker-data:/data
+
+  fake-gcs-server:
+    image: docker.io/fsouza/fake-gcs-server:1.56.1
+    command:
+      - -scheme
+      - http
+      - -public-host
+      - localhost:4443
+      - -external-url
+      - http://localhost:4443
+      - -backend
+      - filesystem
+      - -filesystem-root
+      - /storage
+    ports:
+      - "127.0.0.1:4443:4443"
+    volumes:
+      - gcs-data:/storage
+
+volumes:
+  broker-data:
+  gcs-data:

@@ -427,3 +427,48 @@ button:focus-visible,
   background: var(--canvas);
   color: var(--accent);
 }
+
+.sync-controls {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.sync-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: min(22rem, calc(100vw - 2rem));
+  max-height: min(30rem, 70vh);
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid #dedede;
+  border-radius: 0.5rem;
+  background: white;
+  box-shadow: 0 8px 24px #0002;
+}
+
+.sync-panel form,
+.sync-panel label {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sync-panel form,
+.sync-panel details {
+  margin-top: 0.75rem;
+}
+
+.sync-panel input {
+  width: 100%;
+  padding: 0.375rem;
+  border: 1px solid #aaa;
+  border-radius: 0.25rem;
+}
+
+.sync-panel pre {
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -1,5 +1,5 @@
 import { Menu } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppShell, Drawer, MantineProvider } from "@mantine/core";
 import "@mantine/core/styles.css";
 import { PageEditor, type PageDocument } from "./PageEditor";
@@ -11,6 +11,7 @@ import {
 } from "./workspace-data";
 import { WorkspaceStorage, type StorageState } from "./workspace-storage";
 import { PageNavigation } from "./PageNavigation";
+import { SyncControls } from "./SyncControls";
 import "./index.css";
 
 const untitled = "Untitled";
@@ -35,9 +36,10 @@ function PageTitle({
 }: {
   title: string;
   focus: boolean;
-  onRename: (title: string) => void;
+  onRename: (title: string, previous: string) => void;
 }) {
   const [draft, setDraft] = useState(title);
+  const [focusedFrom, setFocusedFrom] = useState<string>();
   const cancel = useRef(false);
 
   return (
@@ -47,17 +49,21 @@ function PageTitle({
       className="page-title"
       // biome-ignore lint/a11y/noAutofocus: Focus follows an explicit new page action.
       autoFocus={focus}
-      value={draft}
+      value={focusedFrom === undefined ? title : draft}
       onChange={(event) => setDraft(event.currentTarget.value)}
       onFocus={(event) => {
+        setFocusedFrom(title);
+        setDraft(title);
         if (event.currentTarget.value === untitled)
           event.currentTarget.select();
       }}
       onBlur={() => {
-        const nextTitle = cancel.current ? title : draft.trim() || untitled;
+        const previous = focusedFrom ?? title;
+        const nextTitle = draft.trim() || untitled;
+        if (!cancel.current && nextTitle !== previous)
+          onRename(nextTitle, previous);
         cancel.current = false;
-        setDraft(nextTitle);
-        if (nextTitle !== title) onRename(nextTitle);
+        setFocusedFrom(undefined);
       }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;
@@ -78,16 +84,23 @@ function PageTitle({
 function Workspace({
   initial,
   saveState,
+  revision,
+  syncControls,
   save,
   retry,
 }: {
   initial: WorkspaceData;
+  revision: number;
+  syncControls: React.ReactNode;
   saveState: Extract<StorageState, { state: "ready" }>["save"];
   save: (change: WorkspaceChange) => void;
   retry: () => void;
 }) {
   const [pages, setPages] = useState(initial.pages);
   const [documents, setDocuments] = useState(initial.documents);
+  const documentsRef = useRef(initial.documents);
+  const appliedRevision = useRef(revision);
+  const [editorRevision, setEditorRevision] = useState(0);
   const firstPageId = initial.pages.find((page) => page.parentId === null)?.id;
   const [activeId, setActiveId] = useState(firstPageId);
   const [expandedItems, setExpandedItems] = useState([welcomePageId]);
@@ -96,6 +109,26 @@ function Workspace({
   const [showSaved, setShowSaved] = useState(false);
   const path = activeId ? getPagePath(pages, activeId) : [];
   const activePage = path.at(-1);
+
+  useLayoutEffect(() => {
+    if (appliedRevision.current === revision) return;
+    appliedRevision.current = revision;
+    if (
+      activeId &&
+      JSON.stringify(documentsRef.current[activeId]) !==
+        JSON.stringify(initial.documents[activeId])
+    ) {
+      setEditorRevision((current) => current + 1);
+    }
+    documentsRef.current = initial.documents;
+    setPages(initial.pages);
+    setDocuments(initial.documents);
+    setActiveId((current) =>
+      initial.pages.some((page) => page.id === current)
+        ? current
+        : initial.pages.find((page) => page.parentId === null)?.id,
+    );
+  }, [activeId, initial, revision]);
 
   useEffect(() => {
     if (saveState !== "saved") {
@@ -133,17 +166,24 @@ function Workspace({
     setDrawerOpen(false);
   }
 
-  function renamePage(id: string, title: string) {
+  function renamePage(
+    id: string,
+    title: string,
+    previous = pages.find((page) => page.id === id)?.title,
+  ) {
+    if (previous === undefined) return;
     if (newPageId === id) setNewPageId(undefined);
     setPages((current) =>
       current.map((page) => (page.id === id ? { ...page, title } : page)),
     );
-    save({ type: "rename", id, title });
+    save({ type: "rename", id, title, previous });
   }
 
   function editPage(id: string, document: PageDocument) {
-    setDocuments((current) => ({ ...current, [id]: document }));
-    save({ type: "edit", id, document });
+    const previous = documentsRef.current[id];
+    documentsRef.current = { ...documentsRef.current, [id]: document };
+    setDocuments(documentsRef.current);
+    save({ type: "edit", id, document, previous });
   }
 
   function movePage(id: string, parentId: string | null, index?: number) {
@@ -182,11 +222,10 @@ function Workspace({
     if (!window.confirm(message)) return;
     const remaining = pages.filter((page) => !removed.has(page.id));
     setPages(remaining);
-    setDocuments((current) =>
-      Object.fromEntries(
-        Object.entries(current).filter(([id]) => !removed.has(id)),
-      ),
+    documentsRef.current = Object.fromEntries(
+      Object.entries(documentsRef.current).filter(([id]) => !removed.has(id)),
     );
+    setDocuments(documentsRef.current);
     setExpandedItems((current) => current.filter((id) => !removed.has(id)));
     if (activeId && removed.has(activeId)) {
       setActiveId(
@@ -274,20 +313,23 @@ function Workspace({
               </button>
             )}
           </div>
+          {syncControls}
         </header>
         <section className="document" aria-label="Current page">
           {activePage ? (
             <>
               <h1>
                 <PageTitle
-                  key={`${activePage.id}:${activePage.title}`}
+                  key={activePage.id}
                   title={activePage.title}
                   focus={newPageId === activeId}
-                  onRename={(title) => renamePage(activePage.id, title)}
+                  onRename={(title, previous) =>
+                    renamePage(activePage.id, title, previous)
+                  }
                 />
               </h1>
               <PageEditor
-                key={activeId}
+                key={`${activeId}:${editorRevision}`}
                 initialContent={documents[activePage.id]}
                 onChange={(document) => editPage(activePage.id, document)}
               />
@@ -334,6 +376,16 @@ export function App() {
         <Workspace
           initial={storageState.workspace}
           saveState={storageState.save}
+          revision={storageState.revision}
+          syncControls={
+            <SyncControls
+              status={storageState.sync}
+              conflicts={storageState.conflicts}
+              login={(credentials) => storage.current?.login(credentials)}
+              retry={() => storage.current?.retrySync()}
+              dismiss={(id) => storage.current?.dismissConflict(id)}
+            />
+          }
           save={(change) => storage.current?.save(change)}
           retry={retry}
         />

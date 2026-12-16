@@ -35,3 +35,56 @@ OlaNote saves pages and BlockNote content to SQLite WASM in the browser's Origin
 Open one OlaNote tab per origin and profile. If a second tab cannot open the workspace, close the first tab and select **Try again**.
 
 This project was created using `bun init` in bun v1.4.5. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+
+## Sync locally
+
+The root `docker-compose.yml` contains the local development settings. Sign in
+with username `olanote` and password `olanote-local`. To change the local login,
+edit `AUTH_USERNAME` and `AUTH_PASSWORD` in that file. Keep `AUTH_USER_ID` and
+`WORKSPACE_ID` stable to retain access to the same workspace.
+
+From the repository root, start the broker and the storage emulator with Podman
+and the `podman-compose` provider:
+
+```sh
+podman-compose up --build -d
+```
+
+Run `bun dev` from `apps/frontend` and open `http://localhost:3000`. Use
+**Sign in to sync** in the workspace toolbar. Use a second browser profile to
+open the same account and workspace on another replica. To use a different
+frontend origin, update `FRONTEND_ORIGIN` in `docker-compose.yml`.
+The Bun server uses `CREDENTIAL_BROKER_URL` when the broker is at an address
+other than `http://localhost:8080`.
+
+The browser saves each local edit to OPFS SQLite first. SQLite changesets
+remain queued until GCS accepts the manifest update. If concurrent edits
+conflict, the browser keeps the published value and offers the attempted
+local edit for review in the sync menu. Snapshot compaction starts at
+version 100 and runs at 100-version checkpoints while a client is syncing.
+
+## Google Cloud Storage configuration
+
+Run the broker on a Google Cloud runtime with a metadata-server service
+account and a persistent local filesystem for `AUTH_DB_PATH`. Set
+`FRONTEND_ORIGIN` to the public HTTPS origin and configure `GCS_BUCKET` and
+`GCS_SIGNER_EMAIL`. Use the same `AUTH_USER_ID` and `WORKSPACE_ID` across
+deployments that should access the same workspace. Leave the two
+`GCS_EMULATOR_*` settings unset in production.
+
+Enable the IAM Service Account Credentials API and grant the runtime account
+`iam.serviceAccounts.signBlob` on the signing account. The runtime account
+needs permission to read manifest object metadata. The signer needs object
+read and create permissions for the workspace prefix and permission to replace
+the manifest. Configure the private bucket CORS policy for the frontend
+origin, with GET and PUT and the `Content-Type`, `Cache-Control`, and
+`x-goog-if-generation-match` headers. Serve the frontend through its Bun
+server or route the three broker endpoints through your same-origin proxy.
+
+Objects live under `gs://app-storage/users/{user_id}/workspaces/{workspace_id}/`
+by default. The manifest tracks a snapshot and the ordered changesets after
+it. Snapshots and changesets are immutable. Older objects are retained.
+
+Run `bun test` from `apps/frontend` for SQLite migration and sync-state
+tests, and `cargo test --locked --manifest-path apps/credential-broker/Cargo.toml`
+from the root for broker tests.
