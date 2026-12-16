@@ -144,7 +144,7 @@ export function PageNavigation({
                 }}
                 onClick={(event) => {
                   if (
-                    event.target instanceof HTMLElement &&
+                    event.target instanceof Element &&
                     event.target.closest("button, input")
                   )
                     return;

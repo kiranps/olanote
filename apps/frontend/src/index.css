@@ -170,6 +170,7 @@ button:focus-visible,
   flex: none;
   color: var(--muted);
   opacity: 0.8;
+  pointer-events: none;
   transition: opacity 120ms ease;
 }
 
