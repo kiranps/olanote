@@ -45,6 +45,8 @@ export const initialPages: (Page & { document: PageDocument })[] = [
 
 export type WorkspaceChange =
   | { type: "create"; page: Page }
+  | { type: "delete"; id: string }
+  | { type: "move"; id: string; parentId: string | null; siblingIds: string[] }
   | { type: "rename"; id: string; title: string }
   | { type: "edit"; id: string; document: PageDocument };
 

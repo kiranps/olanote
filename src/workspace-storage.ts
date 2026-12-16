@@ -5,6 +5,8 @@ import type {
   WorkspaceResponse,
 } from "./workspace-data";
 
+const documentSaveDelayMs = 350;
+
 export type StorageState =
   | { state: "loading" }
   | { state: "unavailable" }
@@ -20,6 +22,7 @@ export class WorkspaceStorage {
   #queue: WorkspaceChange[] = [];
   #waiting = false;
   #failed = false;
+  #saveTimer?: number;
 
   constructor(private readonly onState: (state: StorageState) => void) {}
 
@@ -37,6 +40,21 @@ export class WorkspaceStorage {
       this.#queue.push(change);
     }
     window.addEventListener("beforeunload", this.#warnAboutUnsavedChanges);
+    this.#clearSaveTimer();
+    if (this.#failed) return;
+
+    if (change.type === "edit" && this.#workspace) {
+      this.onState({
+        state: "ready",
+        workspace: this.#workspace,
+        save: "saving",
+      });
+      this.#saveTimer = window.setTimeout(() => {
+        this.#saveTimer = undefined;
+        this.#dispatch();
+      }, documentSaveDelayMs);
+      return;
+    }
     this.#dispatch();
   }
 
@@ -46,8 +64,14 @@ export class WorkspaceStorage {
   }
 
   dispose() {
+    this.#clearSaveTimer();
     this.#worker?.terminate();
     window.removeEventListener("beforeunload", this.#warnAboutUnsavedChanges);
+  }
+
+  #clearSaveTimer() {
+    window.clearTimeout(this.#saveTimer);
+    this.#saveTimer = undefined;
   }
 
   #warnAboutUnsavedChanges(event: BeforeUnloadEvent) {
@@ -56,7 +80,7 @@ export class WorkspaceStorage {
   }
 
   #dispatch() {
-    if (this.#failed || this.#waiting) return;
+    if (this.#failed || this.#waiting || this.#saveTimer !== undefined) return;
     const request: WorkspaceRequest | undefined = this.#workspace
       ? this.#queue[0]
       : { type: "load" };
@@ -113,6 +137,7 @@ export class WorkspaceStorage {
   }
 
   #fail(error: unknown) {
+    this.#clearSaveTimer();
     console.error("OlaNote storage error", error);
     this.#waiting = false;
     this.#failed = !this.#workspace || this.#queue.length > 0;

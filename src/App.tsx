@@ -1,12 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AppShell,
-  Drawer,
-  MantineProvider,
-  Tree,
-  useTree,
-  type TreeNodeData,
-} from "@mantine/core";
+import { useEffect, useRef, useState } from "react";
+import { AppShell, Drawer, MantineProvider } from "@mantine/core";
 import "@mantine/core/styles.css";
 import { PageEditor, type PageDocument } from "./PageEditor";
 import {
@@ -16,28 +9,10 @@ import {
   type WorkspaceData,
 } from "./workspace-data";
 import { WorkspaceStorage, type StorageState } from "./workspace-storage";
+import { PageNavigation } from "./PageNavigation";
 import "./index.css";
 
 const untitled = "Untitled";
-
-function makePageTree(pages: Page[]): TreeNodeData[] {
-  const roots: TreeNodeData[] = [];
-  const nodes = new Map<string, TreeNodeData & { children: TreeNodeData[] }>(
-    pages.map((page) => [
-      page.id,
-      { value: page.id, label: page.title, children: [] },
-    ]),
-  );
-
-  for (const page of pages) {
-    const node = nodes.get(page.id)!;
-    const siblings: TreeNodeData[] =
-      page.parentId === null ? roots : nodes.get(page.parentId)!.children;
-    siblings.push(node);
-  }
-
-  return roots;
-}
 
 function getPagePath(pages: Page[], id: string): Page[] {
   const byId = new Map(pages.map((page) => [page.id, page]));
@@ -50,94 +25,6 @@ function getPagePath(pages: Page[], id: string): Page[] {
   }
 
   return path.reverse();
-}
-
-type PageNavigationProps = {
-  data: TreeNodeData[];
-  tree: ReturnType<typeof useTree>;
-  onSelect: (id: string) => void;
-  onCreate: () => void;
-};
-
-function PageNavigation({
-  data,
-  tree,
-  onSelect,
-  onCreate,
-}: PageNavigationProps) {
-  return (
-    <nav className="page-navigation" aria-label="Workspace">
-      <div className="workspace-name">
-        <span className="workspace-mark" aria-hidden="true">
-          O
-        </span>
-        <span>OlaNote</span>
-      </div>
-      <div className="page-navigation-heading">
-        <span>Pages</span>
-        <button
-          className="icon-button"
-          type="button"
-          aria-label="New page"
-          onClick={onCreate}
-        >
-          +
-        </button>
-      </div>
-      <div className="page-navigation-scroll">
-        <Tree
-          aria-label="Pages"
-          data={data}
-          tree={tree}
-          levelOffset={16}
-          expandOnClick={false}
-          expandOnSpace={false}
-          allowRangeSelection={false}
-          onKeyDownCapture={(event) => {
-            const target = event.target as HTMLElement;
-            if (target.getAttribute("role") !== "treeitem") return;
-            if (event.key !== "Enter" && event.key !== " ") return;
-            const id = target.dataset.value;
-            if (!id) return;
-            event.preventDefault();
-            onSelect(id);
-          }}
-          renderNode={({ node, hasChildren, expanded, elementProps }) => (
-            // biome-ignore lint/a11y/noStaticElementInteractions: Mantine owns the parent treeitem semantics.
-            // biome-ignore lint/a11y/useKeyWithClickEvents: The tree handles keyboard activation.
-            <div
-              {...elementProps}
-              className={`${elementProps.className} page-row`}
-              onClick={(event) => {
-                elementProps.onClick(event);
-                onSelect(node.value);
-              }}
-            >
-              {hasChildren ? (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  className="page-disclosure"
-                  aria-label={`${expanded ? "Collapse" : "Expand"} ${node.label}`}
-                  aria-expanded={expanded}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    tree.toggleExpanded(node.value);
-                  }}
-                >
-                  <span aria-hidden="true">{expanded ? "⌄" : "›"}</span>
-                </button>
-              ) : (
-                <span className="page-disclosure" aria-hidden="true" />
-              )}
-              <span className="page-symbol" aria-hidden="true" />
-              <span className="page-name">{node.label}</span>
-            </div>
-          )}
-        />
-      </div>
-    </nav>
-  );
 }
 
 function PageTitle({
@@ -200,22 +87,24 @@ function Workspace({
 }) {
   const [pages, setPages] = useState(initial.pages);
   const [documents, setDocuments] = useState(initial.documents);
-  const firstPageId = initial.pages[0]!.id;
+  const firstPageId = initial.pages.find((page) => page.parentId === null)?.id;
   const [activeId, setActiveId] = useState(firstPageId);
+  const [expandedItems, setExpandedItems] = useState([welcomePageId]);
   const [newPageId, setNewPageId] = useState<string>();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const tree = useTree({
-    initialExpandedState: { [welcomePageId]: true },
-    initialSelectedState: [firstPageId],
-  });
-  const pageTree = useMemo(() => makePageTree(pages), [pages]);
-  const path = getPagePath(pages, activeId);
-  const activePage = path.at(-1)!;
+  const path = activeId ? getPagePath(pages, activeId) : [];
+  const activePage = path.at(-1);
+
+  function revealParents(id: string, includePage = false) {
+    const path = getPagePath(pages, id);
+    const ancestors = includePage ? path : path.slice(0, -1);
+    setExpandedItems((current) => [
+      ...new Set([...current, ...ancestors.map((page) => page.id)]),
+    ]);
+  }
 
   function selectPage(id: string) {
-    for (const page of getPagePath(pages, id).slice(0, -1))
-      tree.expand(page.id);
-    tree.select(id);
+    revealParents(id);
     setActiveId(id);
     setNewPageId(undefined);
     setDrawerOpen(false);
@@ -223,19 +112,17 @@ function Workspace({
 
   function createPage(parentId: string | null) {
     const id = crypto.randomUUID();
-    if (parentId !== null) {
-      for (const page of getPagePath(pages, parentId)) tree.expand(page.id);
-    }
+    if (parentId !== null) revealParents(parentId, true);
     const page = { id, parentId, title: untitled };
     setPages((current) => [...current, page]);
     save({ type: "create", page });
-    tree.select(id);
     setActiveId(id);
     setNewPageId(id);
     setDrawerOpen(false);
   }
 
   function renamePage(id: string, title: string) {
+    if (newPageId === id) setNewPageId(undefined);
     setPages((current) =>
       current.map((page) => (page.id === id ? { ...page, title } : page)),
     );
@@ -247,11 +134,67 @@ function Workspace({
     save({ type: "edit", id, document });
   }
 
+  function movePage(id: string, parentId: string | null, index?: number) {
+    const page = pages.find((page) => page.id === id);
+    if (
+      !page ||
+      (parentId &&
+        getPagePath(pages, parentId).some((ancestor) => ancestor.id === id))
+    )
+      return;
+    const siblings = pages.filter(
+      (page) => page.parentId === parentId && page.id !== id,
+    );
+    siblings.splice(index ?? siblings.length, 0, { ...page, parentId });
+    const siblingIds = siblings.map((page) => page.id);
+    const movedIds = new Set(siblingIds);
+    setPages([...pages.filter((page) => !movedIds.has(page.id)), ...siblings]);
+    if (parentId) revealParents(parentId, true);
+    save({ type: "move", id, parentId, siblingIds });
+  }
+
+  function deletePage(id: string) {
+    const page = pages.find((page) => page.id === id);
+    if (!page) return;
+    const removed = new Set(
+      pages
+        .filter((page) =>
+          getPagePath(pages, page.id).some((ancestor) => ancestor.id === id),
+        )
+        .map((page) => page.id),
+    );
+    const message =
+      removed.size > 1
+        ? `Delete “${page.title}” and its ${removed.size - 1} subpages permanently?`
+        : `Delete “${page.title}” permanently?`;
+    if (!window.confirm(message)) return;
+    const remaining = pages.filter((page) => !removed.has(page.id));
+    setPages(remaining);
+    setDocuments((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([id]) => !removed.has(id)),
+      ),
+    );
+    setExpandedItems((current) => current.filter((id) => !removed.has(id)));
+    if (activeId && removed.has(activeId)) {
+      setActiveId(
+        page.parentId ?? remaining.find((page) => page.parentId === null)?.id,
+      );
+      setNewPageId(undefined);
+    }
+    save({ type: "delete", id });
+  }
+
   const navigationProps = {
-    data: pageTree,
-    tree,
+    pages,
+    activeId,
+    expandedItems,
+    setExpandedItems,
     onSelect: selectPage,
-    onCreate: () => createPage(null),
+    onCreate: createPage,
+    onRename: renamePage,
+    onMove: movePage,
+    onDelete: deletePage,
   };
 
   return (
@@ -303,13 +246,15 @@ function Workspace({
               ))}
             </ol>
           </nav>
-          <button
-            className="subpage-button"
-            type="button"
-            onClick={() => createPage(activeId)}
-          >
-            <span aria-hidden="true">+</span> New subpage
-          </button>
+          {activePage && (
+            <button
+              className="subpage-button"
+              type="button"
+              onClick={() => createPage(activePage.id)}
+            >
+              <span aria-hidden="true">+</span> New subpage
+            </button>
+          )}
         </header>
         <section className="document" aria-label="Current page">
           <div className="storage-status">
@@ -326,19 +271,31 @@ function Workspace({
               </button>
             )}
           </div>
-          <h1>
-            <PageTitle
-              key={activeId}
-              title={activePage.title}
-              focus={newPageId === activeId}
-              onRename={(title) => renamePage(activeId, title)}
-            />
-          </h1>
-          <PageEditor
-            key={activeId}
-            initialContent={documents[activeId]}
-            onChange={(document) => editPage(activeId, document)}
-          />
+          {activePage ? (
+            <>
+              <h1>
+                <PageTitle
+                  key={`${activePage.id}:${activePage.title}`}
+                  title={activePage.title}
+                  focus={newPageId === activeId}
+                  onRename={(title) => renamePage(activePage.id, title)}
+                />
+              </h1>
+              <PageEditor
+                key={activeId}
+                initialContent={documents[activePage.id]}
+                onChange={(document) => editPage(activePage.id, document)}
+              />
+            </>
+          ) : (
+            <button
+              type="button"
+              className="subpage-button"
+              onClick={() => createPage(null)}
+            >
+              Create a page
+            </button>
+          )}
         </section>
       </AppShell.Main>
     </AppShell>

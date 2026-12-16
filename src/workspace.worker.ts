@@ -41,7 +41,16 @@ async function openDatabase() {
           });
         }
       });
-    } else if (version !== 1) {
+    }
+    if (version === 0 || version === 1) {
+      db.transaction((db) =>
+        db.exec(`
+        ALTER TABLE pages ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+        UPDATE pages SET sort_order = position;
+        PRAGMA user_version = 2;
+      `),
+      );
+    } else if (version !== 2) {
       throw new Error(`Unsupported workspace schema version: ${version}`);
     }
     return db;
@@ -67,7 +76,7 @@ globalThis.addEventListener(
         case "load": {
           const workspace: WorkspaceData = { pages: [], documents: {} };
           const rows = db.selectObjects(
-            "SELECT id, parent_id, title, document FROM pages ORDER BY position",
+            "SELECT id, parent_id, title, document FROM pages ORDER BY sort_order, position",
           );
           for (const row of rows) {
             const id = row.id as string;
@@ -81,15 +90,37 @@ globalThis.addEventListener(
             ) as WorkspaceData["documents"][string];
             if (document.length > 0) workspace.documents[id] = document;
           }
-          if (workspace.pages.length === 0)
-            throw new Error("The workspace contains no pages.");
           respond({ type: "loaded", workspace });
           return;
         }
         case "create":
           db.exec({
-            sql: "INSERT INTO pages (id, parent_id, title) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING",
+            sql: "INSERT INTO pages (id, parent_id, title, sort_order) VALUES (?, ?, ?, (SELECT coalesce(max(sort_order), 0) + 1 FROM pages)) ON CONFLICT(id) DO NOTHING",
             bind: [data.page.id, data.page.parentId, data.page.title],
+          });
+          break;
+        case "delete":
+          db.exec({
+            sql: `WITH RECURSIVE subtree(id) AS (
+              SELECT id FROM pages WHERE id = ?
+              UNION ALL
+              SELECT pages.id FROM pages JOIN subtree ON pages.parent_id = subtree.id
+            ) DELETE FROM pages WHERE id IN (SELECT id FROM subtree)`,
+            bind: [data.id],
+          });
+          break;
+        case "move":
+          db.transaction((db) => {
+            db.exec({
+              sql: "UPDATE pages SET parent_id = ? WHERE id = ?",
+              bind: [data.parentId, data.id],
+            });
+            for (const [index, id] of data.siblingIds.entries()) {
+              db.exec({
+                sql: "UPDATE pages SET sort_order = ? WHERE id = ?",
+                bind: [index, id],
+              });
+            }
           });
           break;
         case "rename":

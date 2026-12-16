@@ -301,3 +301,58 @@ button:focus-visible,
     padding-left: 24px;
   }
 }
+
+.workspace-tree {
+  position: relative;
+}
+
+.page-row {
+  padding-inline-end: 3px;
+  cursor: grab;
+}
+
+.page-row[data-drop-target] {
+  outline: 1px solid var(--accent);
+  background: var(--selection);
+}
+
+.page-drop-line {
+  position: absolute;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.page-name,
+.page-rename {
+  flex: 1;
+  min-width: 0;
+}
+
+.page-rename {
+  padding-inline: 4px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--canvas);
+}
+
+.page-actions {
+  display: flex;
+  flex: none;
+  gap: 1px;
+}
+
+.page-actions > button {
+  display: grid;
+  width: 24px;
+  height: 27px;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.page-actions > button:is(:hover, :focus-visible) {
+  background: var(--canvas);
+  color: var(--accent);
+}
