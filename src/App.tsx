@@ -1,4 +1,4 @@
-import { Menu, Plus } from "lucide-react";
+import { Menu } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AppShell, Drawer, MantineProvider } from "@mantine/core";
 import "@mantine/core/styles.css";
@@ -247,16 +247,6 @@ function Workspace({
               ))}
             </ol>
           </nav>
-          {activePage && (
-            <button
-              className="subpage-button"
-              type="button"
-              onClick={() => createPage(activePage.id)}
-            >
-              <Plus size={15} strokeWidth={1.75} aria-hidden="true" /> New
-              subpage
-            </button>
-          )}
         </header>
         <section className="document" aria-label="Current page">
           <div className="storage-status">

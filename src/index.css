@@ -162,7 +162,7 @@ button:focus-visible,
 }
 
 .page-row:hover .page-disclosure,
-.page-row:focus-within .page-disclosure {
+.page-disclosure:focus-visible {
   opacity: 1;
 }
 
@@ -174,7 +174,7 @@ button:focus-visible,
 }
 
 .page-row:hover .page-leading[data-parent] .page-symbol,
-.page-row:focus-within .page-leading[data-parent] .page-symbol {
+.page-disclosure:focus-visible + .page-symbol {
   opacity: 0;
 }
 
@@ -386,8 +386,7 @@ button:focus-visible,
 }
 
 .page-row:hover .page-actions,
-.page-row:focus-within .page-actions,
-.page-row[data-selected] .page-actions {
+.page-actions:has(:focus-visible) {
   opacity: 1;
 }
 
