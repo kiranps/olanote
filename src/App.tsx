@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AppShell,
   Drawer,
@@ -9,41 +9,16 @@ import {
 } from "@mantine/core";
 import "@mantine/core/styles.css";
 import { PageEditor, type PageDocument } from "./PageEditor";
+import {
+  welcomePageId,
+  type Page,
+  type WorkspaceChange,
+  type WorkspaceData,
+} from "./workspace-data";
+import { WorkspaceStorage, type StorageState } from "./workspace-storage";
 import "./index.css";
 
-type Page = {
-  id: string;
-  parentId: string | null;
-  title: string;
-};
-
-const firstPageId = "welcome";
 const untitled = "Untitled";
-
-const initialPages: Page[] = [
-  { id: firstPageId, parentId: null, title: "Welcome" },
-  { id: "getting-started", parentId: firstPageId, title: "Getting started" },
-];
-
-const initialDocuments: Record<string, PageDocument> = {
-  [firstPageId]: [
-    {
-      type: "paragraph",
-      content: "Write a note here or create a page for something new.",
-    },
-    {
-      type: "paragraph",
-      content: "Type / to add a heading, list, or checklist.",
-    },
-  ],
-  "getting-started": [
-    { type: "checkListItem", content: "Create a page or subpage" },
-    {
-      type: "checkListItem",
-      content: "Select some text to format it or add a link",
-    },
-  ],
-};
 
 function makePageTree(pages: Page[]): TreeNodeData[] {
   const roots: TreeNodeData[] = [];
@@ -159,7 +134,6 @@ function PageNavigation({
           )}
         />
       </div>
-      <p className="session-note">Changes reset on reload.</p>
     </nav>
   );
 }
@@ -210,14 +184,25 @@ function PageTitle({
   );
 }
 
-function Workspace() {
-  const [pages, setPages] = useState(initialPages);
-  const [documents, setDocuments] = useState(initialDocuments);
+function Workspace({
+  initial,
+  saveState,
+  save,
+  retry,
+}: {
+  initial: WorkspaceData;
+  saveState: Extract<StorageState, { state: "ready" }>["save"];
+  save: (change: WorkspaceChange) => void;
+  retry: () => void;
+}) {
+  const [pages, setPages] = useState(initial.pages);
+  const [documents, setDocuments] = useState(initial.documents);
+  const firstPageId = initial.pages[0]!.id;
   const [activeId, setActiveId] = useState(firstPageId);
   const [newPageId, setNewPageId] = useState<string>();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const tree = useTree({
-    initialExpandedState: { [firstPageId]: true },
+    initialExpandedState: { [welcomePageId]: true },
     initialSelectedState: [firstPageId],
   });
   const pageTree = useMemo(() => makePageTree(pages), [pages]);
@@ -238,7 +223,9 @@ function Workspace() {
     if (parentId !== null) {
       for (const page of getPagePath(pages, parentId)) tree.expand(page.id);
     }
-    setPages((current) => [...current, { id, parentId, title: untitled }]);
+    const page = { id, parentId, title: untitled };
+    setPages((current) => [...current, page]);
+    save({ type: "create", page });
     tree.select(id);
     setActiveId(id);
     setNewPageId(id);
@@ -249,6 +236,12 @@ function Workspace() {
     setPages((current) =>
       current.map((page) => (page.id === id ? { ...page, title } : page)),
     );
+    save({ type: "rename", id, title });
+  }
+
+  function editPage(id: string, document: PageDocument) {
+    setDocuments((current) => ({ ...current, [id]: document }));
+    save({ type: "edit", id, document });
   }
 
   const navigationProps = {
@@ -316,6 +309,20 @@ function Workspace() {
           </button>
         </header>
         <section className="document" aria-label="Current page">
+          <div className="storage-status">
+            <span role="status">
+              {saveState === "saving"
+                ? "Saving…"
+                : saveState === "failed"
+                  ? "Changes could not be saved."
+                  : "Saved in this browser"}
+            </span>
+            {saveState === "failed" && (
+              <button className="subpage-button" type="button" onClick={retry}>
+                Retry save
+              </button>
+            )}
+          </div>
           <h1>
             <PageTitle
               key={activeId}
@@ -327,9 +334,7 @@ function Workspace() {
           <PageEditor
             key={activeId}
             initialContent={documents[activeId]}
-            onChange={(document) =>
-              setDocuments((current) => ({ ...current, [activeId]: document }))
-            }
+            onChange={(document) => editPage(activeId, document)}
           />
         </section>
       </AppShell.Main>
@@ -338,9 +343,53 @@ function Workspace() {
 }
 
 export function App() {
+  const [storageState, setStorageState] = useState<StorageState>({
+    state: "loading",
+  });
+  const storage = useRef<WorkspaceStorage>(undefined);
+
+  useEffect(() => {
+    const client = new WorkspaceStorage(setStorageState);
+    storage.current = client;
+    // Skip the discarded effect during React's development remount.
+    queueMicrotask(() => {
+      if (storage.current === client) client.retry();
+    });
+    return () => {
+      storage.current = undefined;
+      client.dispose();
+    };
+  }, []);
+
+  const retry = () => storage.current?.retry();
+
   return (
     <MantineProvider forceColorScheme="light">
-      <Workspace />
+      {storageState.state === "ready" ? (
+        <Workspace
+          initial={storageState.workspace}
+          saveState={storageState.save}
+          save={(change) => storage.current?.save(change)}
+          retry={retry}
+        />
+      ) : (
+        <main className="document storage-startup">
+          <h1>OlaNote</h1>
+          {storageState.state === "loading" ? (
+            <p role="status">Opening your workspace…</p>
+          ) : (
+            <>
+              <p role="alert">
+                Local storage is unavailable. Use a browser with OPFS support
+                and close any other OlaNote tab, then try again.
+              </p>
+              <button className="subpage-button" type="button" onClick={retry}>
+                Try again
+              </button>
+            </>
+          )}
+        </main>
+      )}
     </MantineProvider>
   );
 }

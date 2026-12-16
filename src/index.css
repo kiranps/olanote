@@ -146,13 +146,6 @@ button:focus-visible, [role="treeitem"]:focus-visible {
   white-space: nowrap;
 }
 
-.session-note {
-  margin-top: auto;
-  padding: 16px 8px 3px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .workspace-main {
   min-width: 0;
 }
@@ -243,6 +236,25 @@ button:focus-visible, [role="treeitem"]:focus-visible {
 .page-title:focus {
   border-color: var(--line);
   outline: none;
+}
+
+.storage-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.storage-startup h1 {
+  margin-bottom: 12px;
+  font: 600 42px Georgia, serif;
+}
+
+.storage-startup button {
+  margin-top: 12px;
 }
 
 .page-editor.bn-container[data-color-scheme="light"] {
