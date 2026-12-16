@@ -7,6 +7,7 @@ import {
 } from "@headless-tree/core";
 import { useTree } from "@headless-tree/react";
 import { type Dispatch, type SetStateAction, useEffect, useMemo } from "react";
+import { ArrowDown, ArrowUp, Plus, Edit, X } from "lucide-react";
 import type { Page } from "./workspace-data";
 
 const root = "workspace-root";
@@ -106,7 +107,7 @@ export function PageNavigation({
           aria-label="New page"
           onClick={() => onCreate(null)}
         >
-          +
+          <Plus />
         </button>
       </div>
       <div className="page-navigation-scroll">
@@ -152,7 +153,7 @@ export function PageNavigation({
                     }
                   >
                     <span aria-hidden="true">
-                      {item.isExpanded() ? "⌄" : "›"}
+                      {item.isExpanded() ? <ArrowDown /> : <ArrowUp />}
                     </span>
                   </button>
                 ) : (
@@ -179,7 +180,7 @@ export function PageNavigation({
                           item.startRenaming();
                         }}
                       >
-                        ✎
+                        <Edit />
                       </button>
                       <button
                         type="button"
@@ -193,7 +194,7 @@ export function PageNavigation({
                         aria-label={`Delete ${title}`}
                         onClick={() => onDelete(id)}
                       >
-                        ×
+                        <X />
                       </button>
                     </div>
                   </>

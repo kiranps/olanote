@@ -1,3 +1,4 @@
+import { Menu, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AppShell, Drawer, MantineProvider } from "@mantine/core";
 import "@mantine/core/styles.css";
@@ -229,7 +230,7 @@ function Workspace({
               setDrawerOpen(true);
             }}
           >
-            <span aria-hidden="true">☰</span>
+            <Menu aria-hidden="true" />
           </button>
           <nav className="breadcrumbs" aria-label="Breadcrumb">
             <ol>
@@ -252,7 +253,7 @@ function Workspace({
               type="button"
               onClick={() => createPage(activePage.id)}
             >
-              <span aria-hidden="true">+</span> New subpage
+              <Plus aria-hidden="true" /> New subpage
             </button>
           )}
         </header>
