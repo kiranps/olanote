@@ -7,11 +7,19 @@ import {
 } from "@headless-tree/core";
 import { useTree } from "@headless-tree/react";
 import { type Dispatch, type SetStateAction, useEffect, useMemo } from "react";
-import { ArrowDown, ArrowUp, Plus, Edit, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import type { Page } from "./workspace-data";
 
 const root = "workspace-root";
 const indent = 14;
+const iconStroke = 1.75;
 
 type Props = {
   pages: Page[];
@@ -105,9 +113,10 @@ export function PageNavigation({
           className="icon-button"
           type="button"
           aria-label="New page"
+          title="New page"
           onClick={() => onCreate(null)}
         >
-          <Plus />
+          <Plus size={16} strokeWidth={iconStroke} aria-hidden="true" />
         </button>
       </div>
       <div className="page-navigation-scroll">
@@ -143,23 +152,41 @@ export function PageNavigation({
                   item.primaryAction();
                 }}
               >
-                {hasChildren ? (
-                  <button
-                    className="page-disclosure"
-                    type="button"
-                    aria-label={`${item.isExpanded() ? "Collapse" : "Expand"} ${title}`}
-                    onClick={() =>
-                      item.isExpanded() ? item.collapse() : item.expand()
-                    }
-                  >
-                    <span aria-hidden="true">
-                      {item.isExpanded() ? <ArrowDown /> : <ArrowUp />}
-                    </span>
-                  </button>
-                ) : (
-                  <span className="page-disclosure" aria-hidden="true" />
-                )}
-                <span className="page-symbol" aria-hidden="true" />
+                <span
+                  className="page-leading"
+                  data-parent={hasChildren || undefined}
+                >
+                  {hasChildren && (
+                    <button
+                      className="page-disclosure"
+                      type="button"
+                      aria-label={`${item.isExpanded() ? "Collapse" : "Expand"} ${title}`}
+                      onClick={() =>
+                        item.isExpanded() ? item.collapse() : item.expand()
+                      }
+                    >
+                      {item.isExpanded() ? (
+                        <ChevronDown
+                          size={15}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <ChevronRight
+                          size={15}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  )}
+                  <FileText
+                    className="page-symbol"
+                    size={15}
+                    strokeWidth={iconStroke}
+                    aria-hidden="true"
+                  />
+                </span>
                 {item.isRenaming() ? (
                   <input
                     {...item.getRenameInputProps()}
@@ -175,26 +202,41 @@ export function PageNavigation({
                       <button
                         type="button"
                         aria-label={`Rename ${title}`}
+                        title="Rename"
                         onClick={() => {
                           item.setFocused();
                           item.startRenaming();
                         }}
                       >
-                        <Edit />
+                        <Pencil
+                          size={14}
+                          strokeWidth={iconStroke}
+                          aria-hidden="true"
+                        />
                       </button>
                       <button
                         type="button"
                         aria-label={`Add subpage to ${title}`}
+                        title="Add subpage"
                         onClick={() => onCreate(id)}
                       >
-                        +
+                        <Plus
+                          size={15}
+                          strokeWidth={iconStroke}
+                          aria-hidden="true"
+                        />
                       </button>
                       <button
                         type="button"
                         aria-label={`Delete ${title}`}
+                        title="Delete"
                         onClick={() => onDelete(id)}
                       >
-                        <X />
+                        <Trash2
+                          size={14}
+                          strokeWidth={iconStroke}
+                          aria-hidden="true"
+                        />
                       </button>
                     </div>
                   </>

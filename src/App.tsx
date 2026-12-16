@@ -230,7 +230,7 @@ function Workspace({
               setDrawerOpen(true);
             }}
           >
-            <Menu aria-hidden="true" />
+            <Menu size={19} strokeWidth={1.75} aria-hidden="true" />
           </button>
           <nav className="breadcrumbs" aria-label="Breadcrumb">
             <ol>
@@ -253,7 +253,8 @@ function Workspace({
               type="button"
               onClick={() => createPage(activePage.id)}
             >
-              <Plus aria-hidden="true" /> New subpage
+              <Plus size={15} strokeWidth={1.75} aria-hidden="true" /> New
+              subpage
             </button>
           )}
         </header>
