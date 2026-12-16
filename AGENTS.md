@@ -19,7 +19,7 @@ Run these commands from the repository root with Bun 1.4.5, the version recorded
 
 ## Coding Style
 
-Use strict TypeScript and TSX for React components. Match the existing two-space indentation, double quotes, and trailing commas. Use PascalCase for component names and filenames, such as `APITester.tsx`, and camelCase for functions and variables. Use Tailwind utilities in JSX and keep shared styles in `src/index.css`. Run `bun fmt` to format JavaScript and TypeScript.
+Use strict TypeScript and TSX for React components. Match the existing two-space indentation, double quotes, and trailing commas. Use PascalCase for component names and filenames, such as `APITester.tsx`, and camelCase for functions and variables. Use Tailwind utilities in JSX and keep shared styles in `src/index.css`. Run `bun run lint` and `bun run format:check` to check code with Biome. Run `bun run format` to apply formatting.
 
 ## Testing
 

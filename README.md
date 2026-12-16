@@ -24,7 +24,7 @@ To type check:
 bun check
 ```
 
-Run `bun fmt` to format the code.
+Run `bun run lint` to lint the code, `bun run format` to apply formatting, and `bun run format:check` to check formatting.
 
 ## Workspace storage
 
