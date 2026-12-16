@@ -1,7 +1,11 @@
 import tailwind from "bun-plugin-tailwind";
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { buildWorkspaceWorker, sqliteWasmPath } from "./workspace-worker-build";
+import {
+  buildWorkspaceWorker,
+  opfsProxyPath,
+  sqliteWasmPath,
+} from "./workspace-worker-build";
 
 const outdir = path.join(process.cwd(), "dist");
 await rm(outdir, { recursive: true, force: true });
@@ -26,11 +30,15 @@ const [result, worker] = await Promise.all([
 const wasm = Bun.file(sqliteWasmPath);
 const wasmOutput = path.join(workerDir, "sqlite3.wasm");
 await Bun.write(wasmOutput, wasm);
+const opfsProxy = Bun.file(opfsProxyPath);
+const opfsProxyOutput = path.join(workerDir, "sqlite3-opfs-async-proxy.js");
+await Bun.write(opfsProxyOutput, opfsProxy);
 
 for (const output of [
   ...result.outputs,
   ...worker.outputs,
   { path: wasmOutput, size: wasm.size },
+  { path: opfsProxyOutput, size: opfsProxy.size },
 ]) {
   console.log(
     ` ${path.relative(process.cwd(), output.path)}  ${(output.size / 1024).toFixed(1)} KB`,

@@ -102,9 +102,6 @@ export class WorkspaceStorage {
 
   #openWorker() {
     const url = new URL("./storage/workspace.worker.js", document.baseURI);
-    // Select the SAH pool even when the host enables cross-origin isolation.
-    url.searchParams.set("opfs-disable", "1");
-    url.searchParams.set("opfs-wl-disable", "1");
     const worker = new Worker(url, { type: "module" });
     worker.onmessage = ({ data }: MessageEvent<WorkspaceResponse>) => {
       this.#waiting = false;
@@ -130,7 +127,11 @@ export class WorkspaceStorage {
         this.#dispatch();
       }
     };
-    worker.onerror = (event) => this.#fail(event.message);
+    worker.onerror = (event) =>
+      this.#fail(
+        event.message ||
+          `The storage worker failed to start (${event.filename || "unknown file"}:${event.lineno || 0}).`,
+      );
     worker.onmessageerror = () =>
       this.#fail("The storage worker returned an unreadable message.");
     return worker;

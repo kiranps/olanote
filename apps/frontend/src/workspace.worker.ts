@@ -8,11 +8,11 @@ import {
 
 async function openDatabase() {
   const sqlite = await sqlite3InitModule();
-  const pool = await sqlite.installOpfsSAHPoolVfs({
-    directory: ".olanote-sqlite",
-    preserveOnInitFailure: true,
-  });
-  const db = new pool.OpfsSAHPoolDb("/workspace.sqlite3");
+  if (!sqlite.oo1.OpfsDb)
+    throw new Error(
+      "OPFS storage is unavailable. This app requires cross-origin isolation and a browser with OPFS support.",
+    );
+  const db = new sqlite.oo1.OpfsDb("/workspace.sqlite3");
   try {
     db.exec("PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;");
     const version = db.selectValue("PRAGMA user_version");
