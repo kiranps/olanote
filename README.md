@@ -1,5 +1,7 @@
 # bun-react-tailwind-template
 
+Run the following commands from `apps/frontend`.
+
 To install dependencies:
 
 ```bash

@@ -2,14 +2,16 @@
 
 ## Project Structure
 
-- `src/index.ts` runs the Bun server, defines the API routes, and serves `src/index.html` for unmatched routes.
-- `src/frontend.tsx` mounts React. `src/App.tsx` renders the page and `src/APITester.tsx` provides a form for trying the API.
-- `src/index.css` imports Tailwind CSS and holds shared styles. SVG assets live alongside the UI in `src/`.
-- `build.ts` bundles the HTML entry points and their assets into `dist/`. `bunfig.toml` configures the Tailwind plugin for the dev server.
+The frontend application lives in `apps/frontend/`.
+
+- `apps/frontend/src/index.ts` runs the Bun server, defines the API routes, and serves `src/index.html` for unmatched routes.
+- `apps/frontend/src/frontend.tsx` mounts React. `apps/frontend/src/App.tsx` renders the page and `apps/frontend/src/APITester.tsx` provides a form for trying the API.
+- `apps/frontend/src/index.css` imports Tailwind CSS and holds shared styles. SVG assets live alongside the UI in `apps/frontend/src/`.
+- `apps/frontend/build.ts` bundles the HTML entry points and their assets into `apps/frontend/dist/`. `apps/frontend/bunfig.toml` configures the Tailwind plugin for the dev server.
 
 ## Build and Development
 
-Run these commands from the repository root with Bun 1.4.5, the version recorded in the README.
+Run these commands from `apps/frontend/` with Bun 1.4.5, the version recorded in the README.
 
 - `bun install` installs dependencies from `bun.lock`.
 - `bun dev` starts the server with hot reloading. Open the URL printed in the terminal.
