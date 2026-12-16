@@ -93,8 +93,19 @@ function Workspace({
   const [expandedItems, setExpandedItems] = useState([welcomePageId]);
   const [newPageId, setNewPageId] = useState<string>();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [showSaved, setShowSaved] = useState(false);
   const path = activeId ? getPagePath(pages, activeId) : [];
   const activePage = path.at(-1);
+
+  useEffect(() => {
+    if (saveState !== "saved") {
+      setShowSaved(false);
+      return;
+    }
+    setShowSaved(true);
+    const timer = window.setTimeout(() => setShowSaved(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [saveState]);
 
   function revealParents(id: string, includePage = false) {
     const path = getPagePath(pages, id);
@@ -247,15 +258,15 @@ function Workspace({
               ))}
             </ol>
           </nav>
-        </header>
-        <section className="document" aria-label="Current page">
           <div className="storage-status">
             <span role="status">
               {saveState === "saving"
                 ? "Saving…"
                 : saveState === "failed"
                   ? "Changes could not be saved."
-                  : "Saved in this browser"}
+                  : showSaved
+                    ? "Saved in this browser"
+                    : ""}
             </span>
             {saveState === "failed" && (
               <button className="subpage-button" type="button" onClick={retry}>
@@ -263,6 +274,8 @@ function Workspace({
               </button>
             )}
           </div>
+        </header>
+        <section className="document" aria-label="Current page">
           {activePage ? (
             <>
               <h1>

@@ -296,11 +296,17 @@ button:focus-visible,
 
 .storage-status {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   min-height: 28px;
-  margin-bottom: 4px;
   color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.storage-status .subpage-button {
+  padding: 4px 8px;
   font-size: 12px;
 }
 
