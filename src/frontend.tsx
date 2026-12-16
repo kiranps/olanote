@@ -5,7 +5,8 @@ import { App } from "./App";
 const container = document.getElementById("root")!;
 type HotData = { root?: Root };
 const root = import.meta.hot
-  ? ((import.meta.hot.data as HotData).root ??= createRoot(container))
+  ? // biome-ignore lint/suspicious/noAssignInExpressions: Bun HMR requires direct access to this property.
+    ((import.meta.hot.data as HotData).root ??= createRoot(container))
   : createRoot(container);
 
 root.render(

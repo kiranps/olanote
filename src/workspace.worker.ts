@@ -61,7 +61,8 @@ globalThis.addEventListener(
   "message",
   async ({ data }: MessageEvent<WorkspaceRequest>) => {
     try {
-      const db = await (database ??= openDatabase());
+      database ??= openDatabase();
+      const db = await database;
       switch (data.type) {
         case "load": {
           const workspace: WorkspaceData = { pages: [], documents: {} };

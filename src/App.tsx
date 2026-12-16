@@ -103,6 +103,8 @@ function PageNavigation({
             onSelect(id);
           }}
           renderNode={({ node, hasChildren, expanded, elementProps }) => (
+            // biome-ignore lint/a11y/noStaticElementInteractions: Mantine owns the parent treeitem semantics.
+            // biome-ignore lint/a11y/useKeyWithClickEvents: The tree handles keyboard activation.
             <div
               {...elementProps}
               className={`${elementProps.className} page-row`}
@@ -155,6 +157,7 @@ function PageTitle({
       type="text"
       aria-label="Page title"
       className="page-title"
+      // biome-ignore lint/a11y/noAutofocus: Focus follows an explicit new page action.
       autoFocus={focus}
       value={draft}
       onChange={(event) => setDraft(event.currentTarget.value)}
