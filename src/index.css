@@ -245,6 +245,18 @@ button:focus-visible, [role="treeitem"]:focus-visible {
   outline: none;
 }
 
+.page-editor.bn-container[data-color-scheme="light"] {
+  --bn-colors-editor-background: var(--canvas);
+  --bn-colors-editor-text: var(--ink);
+  --bn-font-family: system-ui, sans-serif;
+  margin: 14px 0 0 -48px;
+}
+
+.page-editor .bn-editor {
+  min-height: 240px;
+  padding-inline: 48px 0;
+}
+
 @media (max-width: 47.99em) {
   .mobile-navigation-button {
     display: inline-grid;
@@ -257,5 +269,13 @@ button:focus-visible, [role="treeitem"]:focus-visible {
 
   .subpage-button {
     padding-inline: 7px;
+  }
+
+  .page-editor.bn-container[data-color-scheme="light"] {
+    margin-left: -24px;
+  }
+
+  .page-editor .bn-editor {
+    padding-left: 24px;
   }
 }

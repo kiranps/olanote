@@ -8,6 +8,7 @@ import {
   type TreeNodeData,
 } from "@mantine/core";
 import "@mantine/core/styles.css";
+import { PageEditor, type PageDocument } from "./PageEditor";
 import "./index.css";
 
 type Page = {
@@ -23,6 +24,26 @@ const initialPages: Page[] = [
   { id: firstPageId, parentId: null, title: "Welcome" },
   { id: "getting-started", parentId: firstPageId, title: "Getting started" },
 ];
+
+const initialDocuments: Record<string, PageDocument> = {
+  [firstPageId]: [
+    {
+      type: "paragraph",
+      content: "Write a note here or create a page for something new.",
+    },
+    {
+      type: "paragraph",
+      content: "Type / to add a heading, list, or checklist.",
+    },
+  ],
+  "getting-started": [
+    { type: "checkListItem", content: "Create a page or subpage" },
+    {
+      type: "checkListItem",
+      content: "Select some text to format it or add a link",
+    },
+  ],
+};
 
 function makePageTree(pages: Page[]): TreeNodeData[] {
   const roots: TreeNodeData[] = [];
@@ -191,6 +212,7 @@ function PageTitle({
 
 function Workspace() {
   const [pages, setPages] = useState(initialPages);
+  const [documents, setDocuments] = useState(initialDocuments);
   const [activeId, setActiveId] = useState(firstPageId);
   const [newPageId, setNewPageId] = useState<string>();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -263,7 +285,10 @@ function Workspace() {
             className="icon-button mobile-navigation-button"
             aria-label="Open workspace navigation"
             aria-expanded={drawerOpen}
-            onClick={() => setDrawerOpen(true)}
+            onClick={() => {
+              setNewPageId(undefined);
+              setDrawerOpen(true);
+            }}
           >
             <span aria-hidden="true">☰</span>
           </button>
@@ -299,6 +324,13 @@ function Workspace() {
               onRename={(title) => renamePage(activeId, title)}
             />
           </h1>
+          <PageEditor
+            key={activeId}
+            initialContent={documents[activeId]}
+            onChange={(document) =>
+              setDocuments((current) => ({ ...current, [activeId]: document }))
+            }
+          />
         </section>
       </AppShell.Main>
     </AppShell>
