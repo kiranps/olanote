@@ -49,11 +49,9 @@ async function request(path: string, credentials?: SyncCredentials) {
   return response;
 }
 
-export async function loginAccount(
-  credentials: SyncCredentials & { remember: boolean },
-) {
+export async function loginAccount(credentials: SyncCredentials) {
   return (await (
-    await request("/auth/login", credentials)
+    await request("/auth/login", { ...credentials, remember: true })
   ).json()) as AuthSession;
 }
 

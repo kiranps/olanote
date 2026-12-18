@@ -60,8 +60,8 @@ podman-compose up --build -d
 ```
 
 Run `bun dev` from `apps/frontend` and open `http://localhost:3000`. Sign in on
-the OlaNote login page. Select **Remember me** to keep the verified account in
-local storage and skip the login page on subsequent visits. The workspace
+the OlaNote login page. The verified account is remembered in local storage
+and the login page is skipped on subsequent visits. The workspace
 syncs on entry and can continue offline if cloud sync fails. Use the topbar
 sync control to retry, and the account menu to log out after a final sync
 attempt. Use a second browser profile to

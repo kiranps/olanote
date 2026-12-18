@@ -1,12 +1,11 @@
 import type { AuthSession } from "../../repository/exapi/auth";
 
 const sessionKey = "olanote.auth.v1";
-const storageKinds = ["sessionStorage", "localStorage"] as const;
+const storageKinds = ["localStorage", "sessionStorage"] as const;
 
 export type Account = {
   username: string;
   storageNamespace: string;
-  remember: boolean;
 };
 
 export function readAccount(): Account | null {
@@ -21,15 +20,14 @@ export function readAccount(): Account | null {
         "username" in account &&
         typeof account.username === "string" &&
         "storageNamespace" in account &&
-        typeof account.storageNamespace === "string" &&
-        "remember" in account &&
-        typeof account.remember === "boolean"
+        typeof account.storageNamespace === "string"
       ) {
-        return {
+        const restored = {
           username: account.username,
           storageNamespace: account.storageNamespace,
-          remember: account.remember,
         };
+        if (kind === "sessionStorage") persistAccount(restored);
+        return restored;
       }
     } catch {
       // Storage may be disabled; the user can still sign in for this visit.
@@ -46,21 +44,22 @@ export function forgetAccount() {
   }
 }
 
+function persistAccount(account: Account) {
+  try {
+    localStorage.setItem(sessionKey, JSON.stringify(account));
+    sessionStorage.removeItem(sessionKey);
+  } catch {
+    // A storage restriction must not prevent the current session from opening.
+  }
+}
+
 export function rememberAccount(session: AuthSession): Account {
   const account: Account = {
     username: session.username,
     storageNamespace: session.storageNamespace,
-    remember: session.remember,
   };
   forgetAccount();
-  try {
-    (account.remember ? localStorage : sessionStorage).setItem(
-      sessionKey,
-      JSON.stringify(account),
-    );
-  } catch {
-    // A storage restriction must not prevent the current session from opening.
-  }
+  persistAccount(account);
   return account;
 }
 

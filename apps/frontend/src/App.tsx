@@ -1,7 +1,7 @@
-import { MantineProvider } from "@mantine/core";
+import { MantineProvider, type CSSVariablesResolver } from "@mantine/core";
 import "@mantine/core/styles.css";
 import { LoaderCircle, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AccountMenu } from "./components/AccountMenu";
 import { LoginPage } from "./components/LoginPage";
 import { StorageStartup } from "./components/StorageStartup";
@@ -11,6 +11,28 @@ import type { Account } from "./features/auth/session";
 import { useAuth } from "./hooks/useAuth";
 import { useWorkspaceStorage } from "./hooks/useWorkspaceStorage";
 import "./index.css";
+
+const themeVariables: CSSVariablesResolver = () => ({
+  variables: {
+    "--mantine-primary-color-filled": "var(--accent)",
+    "--mantine-primary-color-filled-hover": "var(--accent-hover)",
+    "--mantine-primary-color-light": "var(--accent-soft)",
+    "--mantine-primary-color-light-color": "var(--accent)",
+  },
+  light: {
+    "--mantine-color-body": "var(--canvas)",
+    "--mantine-color-text": "var(--ink)",
+    "--mantine-color-dimmed": "var(--muted)",
+    "--mantine-color-placeholder": "var(--muted)",
+    "--mantine-color-default": "var(--canvas)",
+    "--mantine-color-default-color": "var(--ink)",
+    "--mantine-color-default-border": "var(--line)",
+    "--mantine-color-default-hover": "var(--hover)",
+    "--mantine-color-anchor": "var(--accent)",
+    "--mantine-color-error": "var(--error)",
+  },
+  dark: {},
+});
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong.";
@@ -25,6 +47,7 @@ function AuthenticatedWorkspace({
 }) {
   const {
     storageState,
+    syncPending,
     storageError,
     retry,
     save,
@@ -33,8 +56,17 @@ function AuthenticatedWorkspace({
     dismissConflict,
     flush,
     syncBeforeLogout,
-  } = useWorkspaceStorage(account.storageNamespace, account.remember);
+  } = useWorkspaceStorage(account.storageNamespace);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [signInOpen, setSignInOpen] = useState(false);
+  const syncState =
+    storageState.state === "ready" ? storageState.sync.state : undefined;
+
+  useEffect(() => {
+    if (syncState === "signed-out") setSignInOpen(true);
+    else if (syncState === "synced" || syncState === "failed")
+      setSignInOpen(false);
+  }, [syncState]);
   const [error, setError] = useState<string>();
   const [dismissedSyncError, setDismissedSyncError] = useState<string>();
   const syncError =
@@ -44,8 +76,14 @@ function AuthenticatedWorkspace({
       ? storageState.sync.message ||
         "Cloud sync is unavailable. Please sign in again."
       : undefined;
+  const saveError =
+    storageState.state === "ready" && storageState.save === "failed"
+      ? "Local changes could not be saved. Select Sync to retry."
+      : undefined;
   const notice =
-    error || (syncError !== dismissedSyncError ? syncError : undefined);
+    error ||
+    saveError ||
+    (syncError !== dismissedSyncError ? syncError : undefined);
 
   async function logout() {
     if (loggingOut) return;
@@ -83,12 +121,9 @@ function AuthenticatedWorkspace({
                 status={storageState.sync}
                 saveState={storageState.save}
                 pending={storageState.pending}
-                retrySave={retry}
+                busy={syncPending}
                 conflicts={storageState.conflicts}
-                login={(credentials) => {
-                  setDismissedSyncError(undefined);
-                  login(credentials);
-                }}
+                onSignIn={() => setSignInOpen(true)}
                 retry={() => {
                   setDismissedSyncError(undefined);
                   retrySync();
@@ -100,24 +135,36 @@ function AuthenticatedWorkspace({
               <AccountMenu
                 username={account.username}
                 disabled={loggingOut}
+                status={storageState.sync}
+                saveState={storageState.save}
+                signInOpen={signInOpen}
+                onSignInChange={setSignInOpen}
+                onLogin={(credentials) => {
+                  setDismissedSyncError(undefined);
+                  login(credentials);
+                }}
                 onLogout={() => void logout()}
               />
             }
             notice={
               notice ? (
                 <div className="workspace-notice" role="alert">
-                  <span>{error ? notice : `Working offline. ${notice}`}</span>
-                  <button
-                    type="button"
-                    className="workspace-notice-dismiss"
-                    aria-label="Dismiss message"
-                    onClick={() => {
-                      setError(undefined);
-                      setDismissedSyncError(syncError);
-                    }}
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
+                  <span>
+                    {error || saveError ? notice : `Working offline. ${notice}`}
+                  </span>
+                  {(!saveError || error) && (
+                    <button
+                      type="button"
+                      className="workspace-notice-dismiss"
+                      aria-label="Dismiss message"
+                      onClick={() => {
+                        setError(undefined);
+                        setDismissedSyncError(syncError);
+                      }}
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
               ) : undefined
             }
@@ -150,11 +197,12 @@ export function App() {
   const auth = useAuth();
   const [logoutNotice, setLogoutNotice] = useState<string>();
   return (
-    <MantineProvider forceColorScheme="light">
+    <MantineProvider
+      forceColorScheme="light"
+      cssVariablesResolver={themeVariables}
+    >
       {auth.loading ? (
-        <main className="login-page">
-          <p role="status">Opening OlaNote…</p>
-        </main>
+        <StorageStartup state="loading" />
       ) : auth.account ? (
         <AuthenticatedWorkspace
           key={auth.account.storageNamespace}

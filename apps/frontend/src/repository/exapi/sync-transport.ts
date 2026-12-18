@@ -70,7 +70,9 @@ export class SyncHttpTransport implements SyncTransport {
       this.#session = undefined;
       this.#signedOut = true;
       throw new SignedOutError(
-        credentials ? "Username or password is incorrect." : undefined,
+        credentials
+          ? "Username or password is incorrect."
+          : "Your session has expired. Please sign in again.",
       );
     }
     if (!response.ok) {
@@ -112,7 +114,9 @@ export class SyncHttpTransport implements SyncTransport {
     if (response.status === 401) {
       this.#session = undefined;
       this.#signedOut = true;
-      throw new SignedOutError();
+      throw new SignedOutError(
+        "Your session has expired. Please sign in again.",
+      );
     }
     if (method === "GET" && key === manifestKey && response.status === 404)
       return;

@@ -8,7 +8,7 @@ import {
   type StorageState,
 } from "../features/workspace/persistence";
 
-export function useWorkspaceStorage(namespace: string, remember: boolean) {
+export function useWorkspaceStorage(namespace: string) {
   const queryClient = useQueryClient();
   const id = useId();
   const [queryKey] = useState(() => ["workspace", id] as const);
@@ -49,8 +49,9 @@ export function useWorkspaceStorage(namespace: string, remember: boolean) {
   });
 
   const sync = useMutation({
-    mutationFn: (credentials?: SyncCredentials) => {
+    mutationFn: async (credentials?: SyncCredentials) => {
       if (!storage) throw new Error("Workspace storage is unavailable.");
+      await storage.flush();
       return credentials ? storage.login(credentials) : storage.retrySync();
     },
     networkMode: "always",
@@ -82,6 +83,7 @@ export function useWorkspaceStorage(namespace: string, remember: boolean) {
 
   return {
     storageState,
+    syncPending: sync.isPending,
     storageError:
       query.error instanceof Error ? query.error.message : undefined,
     flush: () => storage?.flush() ?? Promise.resolve(),
@@ -95,7 +97,7 @@ export function useWorkspaceStorage(namespace: string, remember: boolean) {
     save: (change: WorkspaceChange) => storage?.save(change),
     login: (credentials: SyncCredentials) =>
       sync.mutate(
-        { ...credentials, remember },
+        { ...credentials, remember: true },
         { onSettled: () => sync.reset() },
       ),
     retrySync: () => sync.mutate(undefined, { onSettled: () => sync.reset() }),

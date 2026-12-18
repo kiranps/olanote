@@ -1,12 +1,13 @@
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import type { SyncCredentials } from "../lib/sqlite-sync";
+import { AppBrand } from "./AppBrand";
 
 type LoginPageProps = {
   busy: boolean;
   error?: string;
   notice?: string;
-  onLogin: (credentials: SyncCredentials & { remember: boolean }) => void;
+  onLogin: (credentials: SyncCredentials) => void;
 };
 
 export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
@@ -15,12 +16,7 @@ export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
   return (
     <main className="login-page">
       <div className="login-content">
-        <div className="login-brand">
-          <span className="workspace-mark login-mark" aria-hidden="true">
-            O
-          </span>
-          <h1>OlaNote</h1>
-        </div>
+        <AppBrand />
         <form
           className="login-form"
           onSubmit={(event) => {
@@ -29,7 +25,6 @@ export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
             onLogin({
               username: String(data.get("username")),
               password: String(data.get("password")),
-              remember: data.get("remember") === "on",
             });
           }}
         >
@@ -43,21 +38,16 @@ export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
               {error}
             </p>
           )}
-          <label className="login-label" htmlFor="login-username">
-            Login
-          </label>
           <input
             id="login-username"
-            className="login-input login-username"
+            className="login-input"
             name="username"
             autoComplete="username"
             placeholder="Username"
+            aria-label="Username"
             required
             disabled={busy}
           />
-          <label className="login-label" htmlFor="login-password">
-            Password
-          </label>
           <div className="login-password">
             <input
               id="login-password"
@@ -66,6 +56,7 @@ export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
               type={visible ? "text" : "password"}
               autoComplete="current-password"
               placeholder="Password"
+              aria-label="Password"
               required
               disabled={busy}
             />
@@ -84,15 +75,6 @@ export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
               )}
             </button>
           </div>
-          <label className="login-remember">
-            <input
-              className="login-checkbox"
-              type="checkbox"
-              name="remember"
-              disabled={busy}
-            />
-            Remember me
-          </label>
           <button type="submit" className="login-submit" disabled={busy}>
             {busy && (
               <LoaderCircle
