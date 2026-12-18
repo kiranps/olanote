@@ -2,12 +2,18 @@ import type { SyncCredentials } from "../lib/sqlite-sync";
 
 type SyncLoginFormProps = {
   message?: string;
+  disabled: boolean;
   onLogin: (credentials: SyncCredentials) => void;
 };
 
-export function SyncLoginForm({ message, onLogin }: SyncLoginFormProps) {
+export function SyncLoginForm({
+  message,
+  disabled,
+  onLogin,
+}: SyncLoginFormProps) {
   return (
     <form
+      className="sync-login-form"
       onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -16,13 +22,23 @@ export function SyncLoginForm({ message, onLogin }: SyncLoginFormProps) {
           username: String(data.get("username")),
           password: String(data.get("password")),
         });
-        form.reset();
+        const password = form.elements.namedItem("password");
+        if (password instanceof HTMLInputElement) password.value = "";
       }}
     >
-      {message && <p role="alert">{message}</p>}
+      {message && (
+        <p role="alert" className="sync-error">
+          {message}
+        </p>
+      )}
       <label>
         Username
-        <input name="username" autoComplete="username" required />
+        <input
+          name="username"
+          autoComplete="username"
+          required
+          disabled={disabled}
+        />
       </label>
       <label>
         Password
@@ -31,9 +47,14 @@ export function SyncLoginForm({ message, onLogin }: SyncLoginFormProps) {
           type="password"
           autoComplete="current-password"
           required
+          disabled={disabled}
         />
       </label>
-      <button type="submit" className="subpage-button">
+      <button
+        type="submit"
+        className="sync-action sync-primary"
+        disabled={disabled}
+      >
         Sign in
       </button>
     </form>

@@ -24,12 +24,14 @@ export function createWorkspaceModel({
           return {
             workspace: workspace.read(),
             conflicts: workspace.conflicts,
+            pending: workspace.pending,
           } satisfies WorkspaceResult;
         case "save":
           workspace.save(payload as WorkspaceChange);
           return {
             workspace: workspace.read(),
             conflicts: workspace.conflicts,
+            pending: workspace.pending,
           } satisfies WorkspaceResult;
         case "login":
         case "sync": {
@@ -42,6 +44,7 @@ export function createWorkspaceModel({
                 status,
                 workspace: changed ? workspace.read() : undefined,
                 conflicts: workspace.conflicts,
+                pending: workspace.pending,
               } satisfies SyncStatus);
             },
             action === "login" ? (payload as SyncCredentials) : undefined,

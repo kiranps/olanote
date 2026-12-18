@@ -22,6 +22,7 @@ export type StorageState =
       save: SaveState;
       sync: SyncState;
       conflicts: SyncConflict[];
+      pending: boolean;
     };
 
 export class WorkspaceStorage {
@@ -30,6 +31,7 @@ export class WorkspaceStorage {
   #revision = 0;
   #needsReconcile = false;
   #conflicts: SyncConflict[] = [];
+  #pending = false;
   #sync: SyncState = { state: "idle" };
   #queue: WorkspaceChange[] = [];
   #waiting = false;
@@ -75,6 +77,7 @@ export class WorkspaceStorage {
       );
       this.#workspace = result.workspace;
       this.#conflicts = result.conflicts;
+      this.#pending = result.pending;
       return this.#snapshot();
     } catch (error) {
       this.#client?.dispose();
@@ -151,6 +154,7 @@ export class WorkspaceStorage {
       this.#needsReconcile = true;
     }
     this.#conflicts = data.conflicts;
+    this.#pending = data.pending;
     this.#emit();
   }
 
@@ -160,6 +164,7 @@ export class WorkspaceStorage {
     if (result.conflicts.length > this.#conflicts.length)
       this.#needsReconcile = true;
     this.#conflicts = result.conflicts;
+    this.#pending = result.pending;
     this.#queue.shift();
     if (this.#queue.length === 0) {
       window.removeEventListener("beforeunload", this.#warnAboutUnsavedChanges);
@@ -201,6 +206,7 @@ export class WorkspaceStorage {
       save: this.#queue.length ? (this.#failed ? "failed" : "saving") : "saved",
       sync: this.#sync,
       conflicts: this.#conflicts,
+      pending: this.#pending,
     };
   }
 

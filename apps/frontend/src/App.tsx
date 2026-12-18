@@ -15,11 +15,13 @@ export function App() {
       {storageState.state === "ready" ? (
         <Workspace
           initial={storageState.workspace}
-          saveState={storageState.save}
           revision={storageState.revision}
           syncControls={
             <SyncControls
               status={storageState.sync}
+              saveState={storageState.save}
+              pending={storageState.pending}
+              retrySave={retry}
               conflicts={storageState.conflicts}
               login={login}
               retry={retrySync}
@@ -27,7 +29,6 @@ export function App() {
             />
           }
           save={save}
-          retry={retry}
         />
       ) : (
         <StorageStartup state={storageState.state} onRetry={retry} />

@@ -5,12 +5,14 @@ import type { WorkspaceChange, WorkspaceData } from "./workspace-data";
 export type WorkspaceResult = {
   workspace: WorkspaceData;
   conflicts: SyncConflict[];
+  pending: boolean;
 };
 
 export type SyncStatus = {
   status: SyncState;
   workspace?: WorkspaceData;
   conflicts: SyncConflict[];
+  pending: boolean;
 };
 
 export function persistWorkspaceChange({

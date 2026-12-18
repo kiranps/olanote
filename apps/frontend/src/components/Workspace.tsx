@@ -1,11 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { AppShell, Drawer } from "@mantine/core";
 import { useWorkspace } from "../hooks/useWorkspace";
 import type {
   WorkspaceChange,
   WorkspaceData,
 } from "../repository/models/workspace/workspace-data";
-import type { SaveState } from "../repository/models/workspace/workspace-storage";
 import { PageEditor } from "./PageEditor";
 import { PageNavigation } from "./PageNavigation";
 import { PageTitle } from "./PageTitle";
@@ -15,33 +14,17 @@ type WorkspaceProps = {
   initial: WorkspaceData;
   revision: number;
   syncControls: ReactNode;
-  saveState: SaveState;
   save: (change: WorkspaceChange) => void;
-  retry: () => void;
 };
 
 export function Workspace({
   initial,
   revision,
   syncControls,
-  saveState,
   save,
-  retry,
 }: WorkspaceProps) {
   const workspace = useWorkspace({ initial, revision, save });
   const activePage = workspace.activePage;
-  const [showSaved, setShowSaved] = useState(false);
-
-  useEffect(() => {
-    if (saveState !== "saved") {
-      setShowSaved(false);
-      return;
-    }
-    setShowSaved(true);
-    const timer = window.setTimeout(() => setShowSaved(false), 2000);
-    return () => window.clearTimeout(timer);
-  }, [saveState]);
-
   const navigationProps = {
     pages: workspace.pages,
     activeId: workspace.activeId,
@@ -78,13 +61,10 @@ export function Workspace({
         <WorkspaceBar
           path={workspace.path}
           activeId={workspace.activeId}
-          saveState={saveState}
-          showSaved={showSaved}
           navigationOpen={workspace.drawerOpen}
           syncControls={syncControls}
           onSelect={workspace.selectPage}
           onOpenNavigation={workspace.openDrawer}
-          onRetrySave={retry}
         />
         <section className="document" aria-label="Current page">
           {activePage ? (
