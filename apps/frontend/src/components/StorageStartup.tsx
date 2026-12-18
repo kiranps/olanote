@@ -1,9 +1,16 @@
 type StorageStartupProps = {
   state: "loading" | "unavailable";
   onRetry: () => void;
+  message?: string;
+  onLogout?: () => void;
 };
 
-export function StorageStartup({ state, onRetry }: StorageStartupProps) {
+export function StorageStartup({
+  state,
+  onRetry,
+  message,
+  onLogout,
+}: StorageStartupProps) {
   return (
     <main className="document storage-startup">
       <h1>OlaNote</h1>
@@ -12,13 +19,18 @@ export function StorageStartup({ state, onRetry }: StorageStartupProps) {
       ) : (
         <>
           <p role="alert">
-            Local storage is unavailable. Use a browser with OPFS support and
-            close any other OlaNote tab, then try again.
+            {message ||
+              "Local storage is unavailable. Use a browser with OPFS support and close any other OlaNote tab, then try again."}
           </p>
           <button className="subpage-button" type="button" onClick={onRetry}>
             Try again
           </button>
         </>
+      )}
+      {onLogout && (
+        <button className="subpage-button" type="button" onClick={onLogout}>
+          Log out
+        </button>
       )}
     </main>
   );

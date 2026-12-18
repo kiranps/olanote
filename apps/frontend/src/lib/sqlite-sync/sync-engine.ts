@@ -184,7 +184,6 @@ export class SyncEngine {
 
   async run(report: (state: SyncState) => void, credentials?: SyncCredentials) {
     if (this.#running) return;
-    if (!credentials && this.#transport.signedOut) return;
     this.#running = true;
     report({ state: "syncing" });
     try {

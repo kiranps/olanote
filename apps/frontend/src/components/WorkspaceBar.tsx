@@ -8,6 +8,7 @@ type WorkspaceBarProps = {
   activeId?: string;
   navigationOpen: boolean;
   syncControls: ReactNode;
+  accountControls: ReactNode;
   onSelect: (id: string) => void;
   onOpenNavigation: () => void;
 };
@@ -17,6 +18,7 @@ export function WorkspaceBar({
   activeId,
   navigationOpen,
   syncControls,
+  accountControls,
   onSelect,
   onOpenNavigation,
 }: WorkspaceBarProps) {
@@ -33,6 +35,7 @@ export function WorkspaceBar({
       </button>
       <Breadcrumbs path={path} activeId={activeId} onSelect={onSelect} />
       {syncControls}
+      {accountControls}
     </header>
   );
 }

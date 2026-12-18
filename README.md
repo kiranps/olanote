@@ -59,8 +59,12 @@ and the `podman-compose` provider:
 podman-compose up --build -d
 ```
 
-Run `bun dev` from `apps/frontend` and open `http://localhost:3000`. Use
-**Sign in to sync** in the workspace toolbar. Use a second browser profile to
+Run `bun dev` from `apps/frontend` and open `http://localhost:3000`. Sign in on
+the OlaNote login page. Select **Remember me** to keep the verified account in
+local storage and skip the login page on subsequent visits. The workspace
+syncs on entry and can continue offline if cloud sync fails. Use the topbar
+sync control to retry, and the account menu to log out after a final sync
+attempt. Use a second browser profile to
 open the same account and workspace on another replica. To use a different
 frontend origin, update `FRONTEND_ORIGIN` in `docker-compose.yml`.
 The Bun server uses `CREDENTIAL_BROKER_URL` when the broker is at an address
@@ -88,7 +92,8 @@ read and create permissions for the workspace prefix and permission to replace
 the manifest. Configure the private bucket CORS policy for the frontend
 origin, with GET and PUT and the `Content-Type`, `Cache-Control`, and
 `x-goog-if-generation-match` headers. Serve the frontend through its Bun
-server or route the three broker endpoints through your same-origin proxy.
+server or route the broker authentication and storage endpoints through your
+same-origin proxy.
 
 Objects live under `gs://app-storage/users/{username}/{app_name}/{database_name}/`
 with `APP_NAME=olanote` and `DATABASE_NAME=workspace` by default. The local

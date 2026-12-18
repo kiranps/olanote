@@ -9,6 +9,7 @@ import type { Operation } from "./model";
 export type DatabaseContracts = ModelContracts & {
   sync: {
     status: Operation<undefined, void>;
+    bind: Operation<string, void>;
     run: Operation<SyncCredentials | undefined, void, SyncUpdate>;
     dismiss: Operation<number, void>;
   };

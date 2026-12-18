@@ -69,6 +69,10 @@ export class SqliteSyncPlugin {
     );
   }
 
+  bind(namespace: string) {
+    this.store.bind(namespace);
+  }
+
   dismiss(id: number) {
     this.store.dismiss(id);
   }

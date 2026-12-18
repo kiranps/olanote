@@ -1,6 +1,7 @@
 export type SyncCredentials = {
   username: string;
   password: string;
+  remember?: boolean;
 };
 
 export type SyncState =

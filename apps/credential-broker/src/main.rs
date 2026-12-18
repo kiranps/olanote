@@ -140,6 +140,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/auth/login", post(auth::login))
         .route("/auth/refresh", post(auth::refresh))
+        .route("/auth/logout", post(auth::logout))
         .route("/storage/presign", post(storage::presign))
         .layer(axum::extract::DefaultBodyLimit::max(4096))
         .layer(middleware::from_fn(

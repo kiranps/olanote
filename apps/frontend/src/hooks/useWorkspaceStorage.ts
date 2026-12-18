@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { SyncCredentials } from "../lib/sqlite-sync";
 import { persistWorkspaceChange } from "../repository/models/workspace/client";
 import type { WorkspaceChange } from "../features/workspace/types";
@@ -8,11 +8,12 @@ import {
   type StorageState,
 } from "../features/workspace/persistence";
 
-export function useWorkspaceStorage() {
+export function useWorkspaceStorage(namespace: string, remember: boolean) {
   const queryClient = useQueryClient();
   const id = useId();
   const [queryKey] = useState(() => ["workspace", id] as const);
   const [storage, setStorage] = useState<WorkspaceStorage>();
+  const started = useRef<WorkspaceStorage>(undefined);
 
   const { mutateAsync: persist } = useMutation({
     mutationFn: persistWorkspaceChange,
@@ -37,7 +38,7 @@ export function useWorkspaceStorage() {
     queryKey,
     queryFn: () => {
       if (!storage) throw new Error("Workspace storage is unavailable.");
-      return storage.load();
+      return storage.load(namespace);
     },
     enabled: storage !== undefined,
     staleTime: Infinity,
@@ -68,15 +69,35 @@ export function useWorkspaceStorage() {
     state: query.isError ? "unavailable" : "loading",
   };
 
+  useEffect(() => {
+    if (
+      storageState.state !== "ready" ||
+      !storage ||
+      started.current === storage
+    )
+      return;
+    started.current = storage;
+    sync.mutate(undefined);
+  }, [storage, storageState.state, sync.mutate]);
+
   return {
     storageState,
+    storageError:
+      query.error instanceof Error ? query.error.message : undefined,
+    flush: () => storage?.flush() ?? Promise.resolve(),
+    syncBeforeLogout: () =>
+      storage?.syncBeforeLogout() ??
+      Promise.reject(new Error("Workspace storage is unavailable.")),
     retry: () => {
       if (storageState.state === "ready") storage?.retry();
       else void query.refetch();
     },
     save: (change: WorkspaceChange) => storage?.save(change),
     login: (credentials: SyncCredentials) =>
-      sync.mutate(credentials, { onSettled: () => sync.reset() }),
+      sync.mutate(
+        { ...credentials, remember },
+        { onSettled: () => sync.reset() },
+      ),
     retrySync: () => sync.mutate(undefined, { onSettled: () => sync.reset() }),
     dismissConflict: (id: number) => dismiss.mutate(id),
   };

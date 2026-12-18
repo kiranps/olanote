@@ -5,6 +5,10 @@ import { DatabaseWorkerClient } from "./worker-client";
 export class SyncClient {
   constructor(private readonly worker: DatabaseWorkerClient) {}
 
+  bind(namespace: string) {
+    return this.worker.request("sync", "bind", namespace);
+  }
+
   status() {
     return this.worker.request("sync", "status", undefined);
   }
@@ -23,7 +27,7 @@ export class SyncClient {
 
 export type DatabaseConnection = {
   workspace: Pick<WorkspaceClient, "load" | "save">;
-  sync: Pick<SyncClient, "status" | "run" | "dismiss">;
+  sync: Pick<SyncClient, "status" | "bind" | "run" | "dismiss">;
   dispose(): void;
 };
 

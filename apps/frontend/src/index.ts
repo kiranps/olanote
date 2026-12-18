@@ -25,6 +25,7 @@ const server = serve({
     [pageRoute]: index,
     "/auth/login": { POST: proxyBroker },
     "/auth/refresh": { POST: proxyBroker },
+    "/auth/logout": { POST: proxyBroker },
     "/storage/presign": { POST: proxyBroker },
     "/storage/database.worker.js": new Response(worker, {
       headers: { "Content-Type": "text/javascript", ...isolatedHeaders },

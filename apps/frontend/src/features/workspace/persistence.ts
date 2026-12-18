@@ -38,6 +38,9 @@ export class WorkspaceStorage {
   #workspaceVersion?: number;
   #needsReconcile = false;
   #refreshing = false;
+  #syncTask?: Promise<SyncState>;
+  #flushWaiters: { resolve: () => void; reject: (error: unknown) => void }[] =
+    [];
   #conflicts: SyncConflict[] = [];
   #pending = false;
   #sync: SyncState = { state: "idle" };
@@ -78,10 +81,11 @@ export class WorkspaceStorage {
     this.#dispatch();
   }
 
-  async load(): Promise<StorageState> {
+  async load(namespace?: string): Promise<StorageState> {
     this.#client ??= this.createClient();
     const client = this.#client;
     try {
+      if (namespace) await client.sync.bind(namespace);
       const result = await client.workspace.load();
       if (this.#disposed || this.#client !== client) {
         throw new Error("Workspace storage was closed.");
@@ -95,6 +99,31 @@ export class WorkspaceStorage {
         this.#client = undefined;
       }
       throw error;
+    }
+  }
+
+  flush(): Promise<void> {
+    if (this.#disposed)
+      return Promise.reject(new Error("Workspace storage was closed."));
+    if (this.#queue.length === 0) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      this.#flushWaiters.push({ resolve, reject });
+      this.#clearSaveTimer();
+      this.#failed = false;
+      this.#dispatch();
+    });
+  }
+
+  async syncBeforeLogout(): Promise<void> {
+    // Finish any sync already running before taking the final remote snapshot.
+    await this.#syncTask?.catch(() => {});
+    const status = await this.retrySync();
+    if (status.state !== "synced" || this.#pending) {
+      const message =
+        status.state === "failed" || status.state === "signed-out"
+          ? status.message
+          : undefined;
+      throw new Error(message || "Some changes could not be synced.");
     }
   }
 
@@ -129,17 +158,34 @@ export class WorkspaceStorage {
 
   dispose() {
     this.#disposed = true;
+    this.#settleFlush(new Error("Workspace storage was closed."));
     this.#clearSaveTimer();
     this.#client?.dispose();
     this.#client = undefined;
     window.removeEventListener("beforeunload", this.#warnAboutUnsavedChanges);
   }
 
-  async #runSync(action: "login" | "sync", credentials?: SyncCredentials) {
+  #runSync(
+    action: "login" | "sync",
+    credentials?: SyncCredentials,
+  ): Promise<SyncState> {
+    if (!this.#syncTask) {
+      this.#syncTask = this.#performSync(action, credentials).finally(() => {
+        this.#syncTask = undefined;
+      });
+    }
+    return this.#syncTask;
+  }
+
+  async #performSync(
+    action: "login" | "sync",
+    credentials?: SyncCredentials,
+  ): Promise<SyncState> {
     this.#client ??= this.createClient();
     const client = this.#client;
-    if (this.#refreshing) return;
     this.#refreshing = true;
+    this.#sync = { state: "syncing" };
+    this.#emit();
     try {
       let finalStatus: SyncState | undefined;
       const result = await client.sync.run(
@@ -149,18 +195,21 @@ export class WorkspaceStorage {
           this.#onSyncStatus(update);
         },
       );
-      if (this.#disposed || this.#client !== client) return;
+      if (this.#disposed || this.#client !== client)
+        throw new Error("Workspace storage was closed.");
       this.#updateMetadata(result.sync);
       // A sync can update any model. Refresh this model only when the database
       // revision differs from the last model snapshot.
       if (result.sync.version !== this.#workspaceVersion) {
         const latest = await client.workspace.load();
-        if (this.#disposed || this.#client !== client) return;
+        if (this.#disposed || this.#client !== client)
+          throw new Error("Workspace storage was closed.");
         this.#updateWorkspace(latest);
       }
       if (finalStatus) this.#sync = finalStatus;
+      return this.#sync;
     } catch (error) {
-      if (this.#disposed || this.#client !== client) return;
+      if (this.#disposed || this.#client !== client) throw error;
       this.#sync = {
         state: "failed",
         message: error instanceof Error ? error.message : "Sync failed.",
@@ -202,10 +251,18 @@ export class WorkspaceStorage {
     this.#updateWorkspace(result);
     this.#queue.shift();
     if (this.#queue.length === 0) {
+      this.#settleFlush();
       window.removeEventListener("beforeunload", this.#warnAboutUnsavedChanges);
       this.#emit();
     } else {
       this.#dispatch();
+    }
+  }
+
+  #settleFlush(error?: unknown) {
+    for (const waiter of this.#flushWaiters.splice(0)) {
+      if (error !== undefined) waiter.reject(error);
+      else waiter.resolve();
     }
   }
 
@@ -273,6 +330,7 @@ export class WorkspaceStorage {
     if (this.#disposed) return;
     this.#clearSaveTimer();
     console.error("OlaNote storage error", error);
+    this.#settleFlush(error);
     this.#waiting = false;
     this.#failed = !this.#workspace || this.#queue.length > 0;
     if (this.#sync.state === "syncing") {

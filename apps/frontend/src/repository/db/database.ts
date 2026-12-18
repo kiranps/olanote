@@ -31,6 +31,7 @@ export function createDatabase(
     ...models,
     sync: {
       status: () => undefined,
+      bind: (namespace) => sync.bind(namespace),
       run: (credentials, notify) => sync.run(notify, credentials),
       dismiss: (id) => sync.dismiss(id),
     },

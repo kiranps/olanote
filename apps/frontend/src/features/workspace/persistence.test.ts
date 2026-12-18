@@ -57,6 +57,7 @@ function fixture() {
       },
     },
     sync: {
+      bind: async () => ({ data: undefined, sync: result.sync }),
       status: async () => ({ data: undefined, sync: result.sync }),
       run: async (_credentials, notify) => {
         notify({ ...result.sync, status: { state: "syncing" } });

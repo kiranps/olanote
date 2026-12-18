@@ -6,14 +6,9 @@ import type {
   SyncTransport,
 } from "../../lib/sqlite-sync/types";
 
-export type SyncSession = {
-  username: string;
-  appName: string;
-  databaseName: string;
-  storageNamespace: string;
-  accessToken: string;
-  expiresAt: number;
-};
+import type { AuthSession } from "./auth";
+
+export type SyncSession = AuthSession;
 
 type Ticket = {
   url: string;

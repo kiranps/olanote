@@ -14,6 +14,8 @@ type WorkspaceProps = {
   initial: WorkspaceData;
   revision: number;
   syncControls: ReactNode;
+  accountControls: ReactNode;
+  notice?: ReactNode;
   save: (change: WorkspaceChange) => void;
 };
 
@@ -21,6 +23,8 @@ export function Workspace({
   initial,
   revision,
   syncControls,
+  accountControls,
+  notice,
   save,
 }: WorkspaceProps) {
   const workspace = useWorkspace({ initial, revision, save });
@@ -63,9 +67,11 @@ export function Workspace({
           activeId={workspace.activeId}
           navigationOpen={workspace.drawerOpen}
           syncControls={syncControls}
+          accountControls={accountControls}
           onSelect={workspace.selectPage}
           onOpenNavigation={workspace.openDrawer}
         />
+        {notice}
         <section className="document" aria-label="Current page">
           {activePage ? (
             <>
