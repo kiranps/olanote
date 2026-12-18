@@ -1,4 +1,4 @@
-import type { PageDocument } from "./PageEditor";
+import type { PageDocument } from "../../editor-schema";
 
 export type Page = {
   id: string;
@@ -54,35 +54,3 @@ export type WorkspaceChange =
       document: PageDocument;
       previous?: PageDocument;
     };
-
-export type SyncState =
-  | { state: "checking" }
-  | { state: "signed-out"; message?: string }
-  | { state: "syncing" }
-  | { state: "synced" }
-  | { state: "failed"; message: string; retryAt: number };
-
-export type SyncConflict = { id: number; detail: string };
-
-export type WorkspaceRequest =
-  | { type: "load" }
-  | { type: "login"; credentials: { username: string; password: string } }
-  | { type: "sync"; force?: boolean }
-  | { type: "dismiss-conflict"; id: number }
-  | WorkspaceChange;
-
-export type WorkspaceResponse =
-  | {
-      type: "loaded" | "saved";
-      workspace: WorkspaceData;
-      conflicts: SyncConflict[];
-    }
-  | {
-      type: "sync-status";
-      status: SyncState;
-      workspace?: WorkspaceData;
-      conflicts: SyncConflict[];
-      pending: boolean;
-    }
-  | { type: "conflicts"; conflicts: SyncConflict[] }
-  | { type: "error"; message: string };

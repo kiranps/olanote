@@ -1,7 +1,10 @@
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
-import { WorkspaceDb } from "./workspace-db";
-import type { WorkspaceRequest, WorkspaceResponse } from "./workspace-data";
-import { WorkspaceSync } from "./workspace-sync";
+import { WorkspaceSync } from "./lib/sync";
+import type {
+  WorkspaceRequest,
+  WorkspaceResponse,
+} from "./lib/workspace/worker-protocol";
+import { WorkspaceDb } from "./lib/workspace/workspace-db";
 
 async function openWorkspace() {
   const sqlite = await sqlite3InitModule();
@@ -52,11 +55,9 @@ globalThis.addEventListener(
                 status,
                 workspace: changed ? workspace.read() : undefined,
                 conflicts: workspace.conflicts,
-                pending: workspace.pending,
               });
             },
             data.type === "login" ? data.credentials : undefined,
-            data.type === "sync" && data.force,
           );
           break;
         }

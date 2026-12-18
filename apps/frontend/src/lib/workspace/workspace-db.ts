@@ -1,4 +1,5 @@
 import type { Database, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
+import type { SyncBatch, SyncCandidate, SyncWorkspace } from "../sync";
 import { SqliteChanges, WorkspaceConflict } from "./sqlite-changes";
 import {
   initialPages,
@@ -20,16 +21,8 @@ const readPages =
   "SELECT id, parent_id, title, document, sort_order FROM pages ORDER BY sort_order, id";
 const insertPage = "INSERT INTO pages VALUES (?, ?, ?, ?, ?)";
 
-type RemoteBatch = { version: number; key: string; bytes: Uint8Array };
-export type Candidate = {
-  key: string;
-  through: number;
-  generation: string;
-  version: number;
-  bytes: Uint8Array<ArrayBuffer>;
-};
 type Entry = { id: number; bytes: Uint8Array<ArrayBuffer> };
-type Snapshot = { db: Database; version: number };
+export type Snapshot = { db: Database; version: number; close(): void };
 
 function seed(db: Database) {
   initialPages.forEach((page, index) => {
@@ -70,7 +63,7 @@ function checkTree(db: Database) {
   }
 }
 
-export class WorkspaceDb {
+export class WorkspaceDb implements SyncWorkspace<Snapshot> {
   readonly #changes: SqliteChanges;
   readonly #db: Database;
 
@@ -81,6 +74,10 @@ export class WorkspaceDb {
     this.#changes = new SqliteChanges(sqlite);
     this.#db = db;
     this.#migrate();
+  }
+
+  get schemaVersion() {
+    return schemaVersion;
   }
 
   #migrate() {
@@ -337,10 +334,10 @@ export class WorkspaceDb {
     });
   }
 
-  get candidate(): Candidate | undefined {
+  get candidate(): SyncCandidate | undefined {
     return this.#db.selectObject(
       "SELECT key, through_id AS through, generation, version, bytes FROM sync_candidate",
-    ) as Candidate | undefined;
+    ) as SyncCandidate | undefined;
   }
 
   get pending() {
@@ -382,7 +379,7 @@ export class WorkspaceDb {
   install(
     version: number,
     snapshot: Snapshot | undefined,
-    batches: RemoteBatch[],
+    batches: SyncBatch[],
   ) {
     const db = this.#db;
     const current = this.version;
@@ -496,14 +493,21 @@ export class WorkspaceDb {
         throw new Error("Invalid workspace snapshot.");
       }
       checkTree(db);
-      return { db, version };
+      return { db, version, close: () => db.close() };
     } catch (error) {
       db.close();
       throw error;
     }
   }
 
-  checkpoint(snapshot: Snapshot, batches: RemoteBatch[]) {
+  receiptKey(snapshot: Snapshot, version: number) {
+    return snapshot.db.selectValue(
+      "SELECT key FROM receipts WHERE version = ?",
+      [version],
+    ) as string | undefined;
+  }
+
+  checkpoint(snapshot: Snapshot, batches: SyncBatch[]) {
     const { db } = snapshot;
     db.transaction(() => {
       db.exec("PRAGMA defer_foreign_keys = ON");

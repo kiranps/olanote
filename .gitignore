@@ -36,3 +36,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # Credential broker
 /apps/credential-broker/target/
 /apps/credential-broker/auth.sqlite3*
+
+# Local data
+/data/

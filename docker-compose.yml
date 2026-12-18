@@ -33,8 +33,7 @@ services:
     ports:
       - "127.0.0.1:4443:4443"
     volumes:
-      - gcs-data:/storage
+      - ./data/gcs:/storage
 
 volumes:
   broker-data:
-  gcs-data:

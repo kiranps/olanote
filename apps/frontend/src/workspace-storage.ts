@@ -1,14 +1,17 @@
+import type { SyncConflict, SyncState } from "./lib/sync";
+import { appendChange } from "./lib/workspace/change-queue";
 import type {
-  SyncConflict,
-  SyncState,
   WorkspaceChange,
   WorkspaceData,
+} from "./lib/workspace/workspace-data";
+import type {
   WorkspaceRequest,
   WorkspaceResponse,
-} from "./workspace-data";
+} from "./lib/workspace/worker-protocol";
 
 const documentSaveDelayMs = 350;
-const syncIntervalMs = 30_000;
+
+export type SaveState = "saved" | "saving" | "failed";
 
 export type StorageState =
   | { state: "loading" }
@@ -17,7 +20,7 @@ export type StorageState =
       state: "ready";
       workspace: WorkspaceData;
       revision: number;
-      save: "saved" | "saving" | "failed";
+      save: SaveState;
       sync: SyncState;
       conflicts: SyncConflict[];
     };
@@ -28,36 +31,16 @@ export class WorkspaceStorage {
   #revision = 0;
   #needsReconcile = false;
   #conflicts: SyncConflict[] = [];
-  #sync: SyncState = { state: "checking" };
+  #sync: SyncState = { state: "idle" };
   #queue: WorkspaceChange[] = [];
   #waiting = false;
   #failed = false;
   #saveTimer?: number;
-  #syncRetry?: number;
-  #syncInterval: number;
 
-  constructor(private readonly onState: (state: StorageState) => void) {
-    this.#syncInterval = window.setInterval(this.#scheduleSync, syncIntervalMs);
-    window.addEventListener("online", this.#scheduleSync);
-    window.addEventListener("focus", this.#scheduleSync);
-  }
+  constructor(private readonly onState: (state: StorageState) => void) {}
 
   save(change: WorkspaceChange) {
-    const last = this.#queue.at(-1);
-    // Keep the base of the first edit when replacing an unsent document.
-    if (
-      this.#queue.length > (this.#waiting ? 1 : 0) &&
-      last?.type === "edit" &&
-      change.type === "edit" &&
-      last.id === change.id
-    ) {
-      this.#queue[this.#queue.length - 1] = {
-        ...change,
-        previous: last.previous,
-      };
-    } else {
-      this.#queue.push(change);
-    }
+    appendChange(this.#queue, change, this.#waiting);
     window.addEventListener("beforeunload", this.#warnAboutUnsavedChanges);
     this.#clearSaveTimer();
     if (this.#failed) return;
@@ -87,7 +70,7 @@ export class WorkspaceStorage {
   }
 
   retrySync() {
-    this.#post({ type: "sync", force: true });
+    this.#post({ type: "sync" });
   }
 
   dismissConflict(id: number) {
@@ -96,24 +79,10 @@ export class WorkspaceStorage {
 
   dispose() {
     this.#clearSaveTimer();
-    window.clearInterval(this.#syncInterval);
-    window.clearTimeout(this.#syncRetry);
     this.#worker?.terminate();
     this.#worker = undefined;
-    window.removeEventListener("online", this.#scheduleSync);
-    window.removeEventListener("focus", this.#scheduleSync);
     window.removeEventListener("beforeunload", this.#warnAboutUnsavedChanges);
   }
-
-  #scheduleSync = () => {
-    if (
-      this.#queue.length ||
-      this.#waiting ||
-      this.#sync.state === "signed-out"
-    )
-      return;
-    this.#post({ type: "sync" });
-  };
 
   #post(request: WorkspaceRequest) {
     this.#worker?.postMessage(request);
@@ -179,15 +148,6 @@ export class WorkspaceStorage {
           return;
         case "sync-status": {
           this.#sync = data.status;
-          window.clearTimeout(this.#syncRetry);
-          if (data.status.state === "failed") {
-            this.#syncRetry = window.setTimeout(
-              this.#scheduleSync,
-              Math.max(0, data.status.retryAt - Date.now()),
-            );
-          } else if (data.status.state === "synced" && data.pending) {
-            this.#syncRetry = window.setTimeout(this.#scheduleSync, 0);
-          }
           if (data.workspace) {
             this.#workspace = data.workspace;
             this.#needsReconcile = true;
@@ -214,7 +174,6 @@ export class WorkspaceStorage {
               this.#warnAboutUnsavedChanges,
             );
             this.#emit();
-            this.#scheduleSync();
           } else {
             this.#dispatch();
           }
