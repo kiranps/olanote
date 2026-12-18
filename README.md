@@ -39,9 +39,11 @@ This project was created using `bun init` in bun v1.4.5. [Bun](https://bun.com) 
 ## Sync locally
 
 The root `docker-compose.yml` contains the local development settings. Sign in
-with username `olanote` and password `olanote-local`. To change the local login,
-edit `AUTH_USERNAME` and `AUTH_PASSWORD` in that file. Keep `AUTH_USER_ID` and
-`WORKSPACE_ID` stable to retain access to the same workspace.
+with username `kiran` and password `pass`. To change the local login,
+set `AUTH_USERNAME` and `AUTH_PASSWORD` in the environment or compose file.
+Keep `AUTH_USERNAME`, `APP_NAME` and `DATABASE_NAME` stable to retain access
+to the same database. The local volume defaults to `./data` and can be
+changed using `LOCAL_DATA_DIR`.
 
 From the repository root, start the broker and the storage emulator with Podman
 and the `podman-compose` provider:
@@ -68,8 +70,8 @@ version 100 and runs at 100-version checkpoints while a client is syncing.
 Run the broker on a Google Cloud runtime with a metadata-server service
 account and a persistent local filesystem for `AUTH_DB_PATH`. Set
 `FRONTEND_ORIGIN` to the public HTTPS origin and configure `GCS_BUCKET` and
-`GCS_SIGNER_EMAIL`. Use the same `AUTH_USER_ID` and `WORKSPACE_ID` across
-deployments that should access the same workspace. Leave the two
+`GCS_SIGNER_EMAIL`. Use the same `AUTH_USERNAME`, `APP_NAME` and
+`DATABASE_NAME` across deployments that should access the same database. Leave the two
 `GCS_EMULATOR_*` settings unset in production.
 
 Enable the IAM Service Account Credentials API and grant the runtime account
@@ -81,9 +83,11 @@ origin, with GET and PUT and the `Content-Type`, `Cache-Control`, and
 `x-goog-if-generation-match` headers. Serve the frontend through its Bun
 server or route the three broker endpoints through your same-origin proxy.
 
-Objects live under `gs://app-storage/users/{user_id}/workspaces/{workspace_id}/`
-by default. The manifest tracks a snapshot and the ordered changesets after
-it. Snapshots and changesets are immutable. Older objects are retained.
+Objects live under `gs://app-storage/users/{username}/{app_name}/{database_name}/`
+with `APP_NAME=olanote` and `DATABASE_NAME=workspace` by default. The local
+emulator stores these objects under `data/gcs/{bucket}/users/{username}/{app_name}/{database_name}/`.
+The manifest tracks a snapshot and the ordered changesets after it. Snapshots
+and changesets are immutable. Older objects are retained.
 
 Run `bun test` from `apps/frontend` for SQLite migration and sync-state
 tests, and `cargo test --locked --manifest-path apps/credential-broker/Cargo.toml`

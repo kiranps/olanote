@@ -15,11 +15,11 @@ export const opfsProxyPath = path.join(
   "dist/sqlite3-opfs-async-proxy.js",
 );
 
-export function buildWorkspaceWorker(outdir?: string) {
+export function buildDatabaseWorker(outdir?: string) {
   return Bun.build({
-    entrypoints: [`${import.meta.dir}/src/workspace.worker.ts`],
+    entrypoints: [`${import.meta.dir}/src/repository/db/worker.ts`],
     target: "browser",
-    naming: "workspace.worker.js",
+    naming: "database.worker.js",
     minify: true,
     outdir,
   });

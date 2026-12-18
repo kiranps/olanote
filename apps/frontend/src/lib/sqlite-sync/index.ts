@@ -1,4 +1,5 @@
 export { crc32c, gunzip, gzip } from "./archive";
+export { SyncConflictError } from "./changeset";
 export { SignedOutError, SyncRace } from "./errors";
 export {
   checkpointInterval,
@@ -9,18 +10,16 @@ export {
   type VersionedKey,
 } from "./manifest";
 export {
-  SyncTransport,
-  type SyncFetch,
-  type SyncSession,
-  type SyncTransportOptions,
-} from "./transport";
+  SyncStore,
+  type SyncSnapshotHandle,
+  type SyncStoreOptions,
+} from "./store";
+export { SyncEngine } from "./sync-engine";
 export type {
   SyncBatch,
   SyncCandidate,
   SyncConflict,
   SyncCredentials,
-  SyncSnapshot,
   SyncState,
-  SyncWorkspace,
+  SyncTransport,
 } from "./types";
-export { WorkspaceSync } from "./workspace-sync";

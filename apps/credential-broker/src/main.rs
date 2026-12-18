@@ -35,8 +35,26 @@ struct Broker {
     storage: storage::Storage,
     origin: String,
     secure_cookie: bool,
-    user_id: String,
-    workspace_id: String,
+    namespace: DatabaseNamespace,
+}
+
+struct DatabaseNamespace {
+    username: String,
+    app_name: String,
+    database_name: String,
+}
+
+impl DatabaseNamespace {
+    fn object_prefix(&self) -> String {
+        format!(
+            "users/{}/{}/{}",
+            self.username, self.app_name, self.database_name
+        )
+    }
+
+    fn refresh_cookie_name(&self) -> String {
+        format!("{}_{}_refresh", self.app_name, self.database_name)
+    }
 }
 
 impl Broker {
@@ -61,8 +79,7 @@ fn required(name: &str) -> Result<String, Box<dyn Error>> {
     Ok(value)
 }
 
-fn identifier(name: &str, default: &str) -> Result<String, Box<dyn Error>> {
-    let value = env::var(name).unwrap_or_else(|_| default.to_owned());
+fn identifier(name: &str, value: String) -> Result<String, Box<dyn Error>> {
     if value.is_empty()
         || value.len() > 64
         || !value
@@ -88,19 +105,37 @@ async fn main() -> Result<(), Box<dyn Error>> {
     {
         return Err("FRONTEND_ORIGIN must be an exact origin and use HTTPS with GCS".into());
     }
+    let username = identifier("AUTH_USERNAME", required("AUTH_USERNAME")?)?;
+    let app_name = identifier(
+        "APP_NAME",
+        env::var("APP_NAME").unwrap_or_else(|_| "olanote".to_owned()),
+    )?;
+    let database_name = identifier(
+        "DATABASE_NAME",
+        env::var("DATABASE_NAME").unwrap_or_else(|_| "workspace".to_owned()),
+    )?;
+    let namespace = DatabaseNamespace {
+        username,
+        app_name,
+        database_name,
+    };
+    let scope = storage.namespace(&namespace.object_prefix());
     let broker = Arc::new(Broker {
         auth: auth::Auth::new(
-            &required("AUTH_USERNAME")?,
+            &namespace.username,
             &required("AUTH_PASSWORD")?,
             &env::var("AUTH_DB_PATH").unwrap_or_else(|_| "auth.sqlite3".to_owned()),
+            &scope,
         )?,
         storage,
         origin,
         secure_cookie,
-        user_id: identifier("AUTH_USER_ID", "owner")?,
-        workspace_id: identifier("WORKSPACE_ID", "default")?,
+        namespace,
     });
-    broker.storage.initialize().await?;
+    broker
+        .storage
+        .initialize(&broker.namespace.app_name)
+        .await?;
     let app = Router::new()
         .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/auth/login", post(auth::login))

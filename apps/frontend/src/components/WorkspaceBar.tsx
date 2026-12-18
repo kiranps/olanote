@@ -1,7 +1,7 @@
 import { Menu } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Page } from "../lib/workspace/workspace-data";
-import type { SaveState } from "../workspace-storage";
+import type { Page } from "../repository/models/workspace/workspace-data";
+import type { SaveState } from "../repository/models/workspace/workspace-storage";
 import { Breadcrumbs } from "./Breadcrumbs";
 
 type WorkspaceBarProps = {

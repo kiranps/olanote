@@ -1,5 +1,9 @@
 import { useState } from "react";
-import type { SyncConflict, SyncCredentials, SyncState } from "../lib/sync";
+import type {
+  SyncConflict,
+  SyncCredentials,
+  SyncState,
+} from "../lib/sqlite-sync";
 import { SyncLoginForm } from "./SyncLoginForm";
 
 type SyncControlsProps = {

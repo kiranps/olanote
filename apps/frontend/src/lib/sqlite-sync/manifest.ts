@@ -29,7 +29,7 @@ export function parseManifest(text: string, schemaVersion: number): Manifest {
     !Array.isArray(manifest.changesets) ||
     manifest.changesets.length !== manifest.version - manifest.snapshot.version
   ) {
-    throw new Error("The remote workspace manifest is incompatible.");
+    throw new Error("The remote manifest is incompatible.");
   }
   const keys = new Set<string>();
   for (const [index, batch] of manifest.changesets.entries()) {
@@ -38,7 +38,7 @@ export function parseManifest(text: string, schemaVersion: number): Manifest {
       !batchKey.test(batch.key) ||
       keys.has(batch.key)
     ) {
-      throw new Error("The remote workspace has an invalid changeset history.");
+      throw new Error("The remote changeset history is invalid.");
     }
     keys.add(batch.key);
   }

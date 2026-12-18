@@ -1,4 +1,4 @@
-import type { Page } from "../lib/workspace/workspace-data";
+import type { Page } from "../repository/models/workspace/workspace-data";
 
 type BreadcrumbsProps = {
   path: Page[];

@@ -4,8 +4,8 @@ import { useWorkspace } from "../hooks/useWorkspace";
 import type {
   WorkspaceChange,
   WorkspaceData,
-} from "../lib/workspace/workspace-data";
-import type { SaveState } from "../workspace-storage";
+} from "../repository/models/workspace/workspace-data";
+import type { SaveState } from "../repository/models/workspace/workspace-storage";
 import { PageEditor } from "./PageEditor";
 import { PageNavigation } from "./PageNavigation";
 import { PageTitle } from "./PageTitle";

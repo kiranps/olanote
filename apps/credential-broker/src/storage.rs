@@ -151,18 +151,23 @@ impl Storage {
         })
     }
 
+    pub fn namespace(&self, prefix: &str) -> String {
+        format!("gcs://{}/{}", self.bucket, prefix)
+    }
+
     pub fn is_emulator(&self) -> bool {
         matches!(self.backend, Backend::Emulator { .. })
     }
 
-    pub async fn initialize(&self) -> Result<(), Box<dyn Error>> {
+    pub async fn initialize(&self, project: &str) -> Result<(), Box<dyn Error>> {
         let Backend::Emulator { internal, .. } = &self.backend else {
             return Ok(());
         };
         for _ in 0..30 {
             if let Ok(response) = self
                 .http
-                .post(internal.join("/storage/v1/b?project=olanote")?)
+                .post(internal.join("/storage/v1/b")?)
+                .query(&[("project", project)])
                 .json(&serde_json::json!({ "name": self.bucket }))
                 .send()
                 .await
@@ -327,10 +332,7 @@ pub async fn presign(
         _ => return Err(BAD_REQUEST),
     };
     let storage = &broker.storage;
-    let key = format!(
-        "users/{}/workspaces/{}/{}",
-        broker.user_id, broker.workspace_id, request.key
-    );
+    let key = format!("{}/{}", broker.namespace.object_prefix(), request.key);
     let now = OffsetDateTime::now_utc();
     let mut required_headers = BTreeMap::new();
     if put {

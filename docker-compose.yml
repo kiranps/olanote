@@ -4,12 +4,12 @@ services:
     depends_on:
       - fake-gcs-server
     environment:
-      AUTH_USERNAME: olanote
-      AUTH_PASSWORD: olanote-local
-      AUTH_USER_ID: owner
-      WORKSPACE_ID: default
+      AUTH_USERNAME: ${AUTH_USERNAME:-kiran}
+      AUTH_PASSWORD: ${AUTH_PASSWORD:-pass}
+      APP_NAME: ${APP_NAME:-olanote}
+      DATABASE_NAME: ${DATABASE_NAME:-workspace}
       FRONTEND_ORIGIN: http://localhost:3000
-      GCS_BUCKET: app-storage
+      GCS_BUCKET: ${GCS_BUCKET:-app-storage}
       GCS_EMULATOR_INTERNAL_URL: http://fake-gcs-server:4443
       GCS_EMULATOR_PUBLIC_URL: http://localhost:4443
     ports:
@@ -33,7 +33,7 @@ services:
     ports:
       - "127.0.0.1:4443:4443"
     volumes:
-      - ./data/gcs:/storage
+      - ${LOCAL_DATA_DIR:-./data}/gcs:/storage
 
 volumes:
   broker-data:

@@ -1,11 +1,16 @@
-import { gunzip } from "./archive";
-import { SignedOutError, SyncRace } from "./errors";
-import { manifestKey } from "./manifest";
-import type { SyncCredentials } from "./types";
+import { gunzip } from "../../lib/sqlite-sync/archive";
+import { SignedOutError, SyncRace } from "../../lib/sqlite-sync/errors";
+import { manifestKey } from "../../lib/sqlite-sync/manifest";
+import type {
+  SyncCredentials,
+  SyncTransport,
+} from "../../lib/sqlite-sync/types";
 
 export type SyncSession = {
-  userId: string;
-  workspaceId: string;
+  username: string;
+  appName: string;
+  databaseName: string;
+  storageNamespace: string;
   accessToken: string;
   expiresAt: number;
 };
@@ -34,7 +39,7 @@ export type SyncTransportOptions = {
   endpoints?: Partial<Record<keyof typeof defaultEndpoints, string>>;
 };
 
-export class SyncTransport {
+export class SyncHttpTransport implements SyncTransport {
   #session?: SyncSession;
   #signedOut = false;
   readonly #fetch: SyncFetch;
@@ -138,7 +143,7 @@ export class SyncTransport {
     if (response.status === 404 || response.status === 412)
       throw new SyncRace();
     if (!response.ok)
-      throw new Error("Could not download the workspace manifest.");
+      throw new Error("Could not download the remote manifest.");
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (!ticket.generation || !ticket.crc32c)
       throw new Error(
@@ -157,7 +162,7 @@ export class SyncTransport {
     const response = await this.#storageFetch(ticket, "GET");
     if (!response.ok)
       throw new Error(
-        `Could not download ${key.startsWith("snapshots/") ? "a workspace snapshot" : "a published changeset"}.`,
+        `Could not download ${key.startsWith("snapshots/") ? "a snapshot" : "a published changeset"}.`,
       );
     return gunzip(response);
   }
@@ -167,7 +172,7 @@ export class SyncTransport {
     if (!ticket) throw new Error("Missing storage URL.");
     const response = await this.#storageFetch(ticket, "PUT", body);
     if (response.status === 412) return false;
-    if (!response.ok) throw new Error("Could not upload to workspace storage.");
+    if (!response.ok) throw new Error("Could not upload to remote storage.");
     return true;
   }
 }

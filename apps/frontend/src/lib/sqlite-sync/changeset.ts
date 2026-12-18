@@ -4,7 +4,7 @@ import type {
   WasmPointer,
 } from "@sqlite.org/sqlite-wasm";
 
-export class WorkspaceConflict extends Error {}
+export class SyncConflictError extends Error {}
 
 export class SqliteChanges {
   constructor(readonly sqlite: Sqlite3Static) {}
@@ -42,14 +42,19 @@ export class SqliteChanges {
     }
   }
 
-  capture(db: Database, write: () => void) {
+  capture(db: Database, write: () => void, tables?: string[]) {
     const { capi, wasm } = this.sqlite;
     return wasm.scopedAllocCall(() => {
       const slot = wasm.scopedAllocPtr(1) as unknown as WasmPointer;
       this.#check(capi.sqlite3session_create(db, "main", slot));
       const session = wasm.peekPtr(slot);
       try {
-        this.#check(capi.sqlite3session_attach(session, "pages"));
+        if (tables) {
+          for (const table of tables)
+            this.#check(capi.sqlite3session_attach(session, table));
+        } else {
+          this.#check(capi.sqlite3session_attach(session, null));
+        }
         write();
         return this.#output((size, output) =>
           capi.sqlite3session_changeset(session, size, output),
@@ -98,28 +103,23 @@ export class SqliteChanges {
     const { capi, wasm } = this.sqlite;
     return this.#input(bytes, (ptr) =>
       wasm.scopedAllocCall(() => {
-        const [slot, table, columns, operation, primaryKey] =
-          wasm.scopedAllocPtr(5) as [
-            WasmPointer,
-            WasmPointer,
-            WasmPointer,
-            WasmPointer,
-            WasmPointer,
-          ];
+        const [slot, table, columns, operation] = wasm.scopedAllocPtr(4) as [
+          WasmPointer,
+          WasmPointer,
+          WasmPointer,
+          WasmPointer,
+        ];
         this.#check(capi.sqlite3changeset_start(slot, bytes.length, ptr));
         const iterator = wasm.peekPtr(slot);
-        const fields = ["id", "parentId", "title", "document", "sortOrder"];
         const details: unknown[] = [];
-        const values = (get: typeof capi.sqlite3changeset_new_js) =>
-          Object.fromEntries(
-            fields.map((field, index) => {
-              const value = get(iterator, index);
-              return [
-                field,
-                typeof value === "bigint" ? value.toString() : value,
-              ];
-            }),
-          );
+        const values = (
+          get: typeof capi.sqlite3changeset_new_js,
+          count: number,
+        ) =>
+          Array.from({ length: count }, (_, index) => {
+            const value = get(iterator, index);
+            return typeof value === "bigint" ? value.toString() : value;
+          });
         try {
           let rc = capi.sqlite3changeset_next(iterator);
           for (
@@ -130,24 +130,11 @@ export class SqliteChanges {
             this.#check(
               capi.sqlite3changeset_op(iterator, table, columns, operation, 0),
             );
-            this.#check(capi.sqlite3changeset_pk(iterator, primaryKey, 0));
-            const keys = wasm.peekPtr(primaryKey);
-            if (
-              wasm.cstrToJs(wasm.peekPtr(table)) !== "pages" ||
-              wasm.peek32(columns) !== fields.length ||
-              wasm.peek8(keys) !== 1 ||
-              wasm
-                .heap8u()
-                .subarray(keys + 1, keys + fields.length)
-                .some(Boolean)
-            ) {
-              throw new Error(
-                "Changeset uses an incompatible workspace schema.",
-              );
-            }
             if (!describe) continue;
+            const columnCount = wasm.peek32(columns);
             const op = wasm.peek32(operation);
             details.push({
+              table: wasm.cstrToJs(wasm.peekPtr(table)),
               operation:
                 op === capi.SQLITE_INSERT
                   ? "insert"
@@ -157,11 +144,11 @@ export class SqliteChanges {
               before:
                 op === capi.SQLITE_INSERT
                   ? undefined
-                  : values(capi.sqlite3changeset_old_js),
+                  : values(capi.sqlite3changeset_old_js, columnCount),
               attempted:
                 op === capi.SQLITE_DELETE
                   ? undefined
-                  : values(capi.sqlite3changeset_new_js),
+                  : values(capi.sqlite3changeset_new_js, columnCount),
             });
           }
           if (rc !== capi.SQLITE_DONE) this.#check(rc);
@@ -198,9 +185,7 @@ export class SqliteChanges {
         0,
       );
       if (conflict)
-        throw new WorkspaceConflict(
-          "The published workspace changed the same page.",
-        );
+        throw new SyncConflictError("The published data changed the same row.");
       this.#check(result);
     });
   }

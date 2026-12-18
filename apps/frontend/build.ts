@@ -2,10 +2,10 @@ import tailwind from "bun-plugin-tailwind";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import {
-  buildWorkspaceWorker,
+  buildDatabaseWorker,
   opfsProxyPath,
   sqliteWasmPath,
-} from "./workspace-worker-build";
+} from "./database-worker-build";
 
 const outdir = path.join(process.cwd(), "dist");
 await rm(outdir, { recursive: true, force: true });
@@ -25,7 +25,7 @@ const [result, worker] = await Promise.all([
       "process.env.NODE_ENV": JSON.stringify("production"),
     },
   }),
-  buildWorkspaceWorker(workerDir),
+  buildDatabaseWorker(workerDir),
 ]);
 const wasm = Bun.file(sqliteWasmPath);
 const wasmOutput = path.join(workerDir, "sqlite3.wasm");

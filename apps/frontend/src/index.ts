@@ -1,16 +1,16 @@
 import { serve } from "bun";
 import index from "./index.html";
+import { proxyBroker } from "./repository/exapi/broker-proxy";
 import {
-  buildWorkspaceWorker,
+  buildDatabaseWorker,
   opfsProxyPath,
   sqliteWasmPath,
-} from "../workspace-worker-build";
+} from "../database-worker-build";
 
 const {
   outputs: [worker],
-} = await buildWorkspaceWorker();
-if (!worker)
-  throw new Error("The workspace storage worker could not be built.");
+} = await buildDatabaseWorker();
+if (!worker) throw new Error("The database worker could not be built.");
 
 const pageRoute = `/${crypto.randomUUID()}`;
 let serverOrigin = "";
@@ -20,54 +20,13 @@ const isolatedHeaders = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
-const brokerOrigin =
-  process.env.CREDENTIAL_BROKER_URL ?? "http://localhost:8080";
-
-async function proxyBroker(request: Request) {
-  const headers = new Headers();
-  for (const name of ["authorization", "content-type", "cookie", "origin"]) {
-    const value = request.headers.get(name);
-    if (value) headers.set(name, value);
-  }
-  try {
-    if (Number(request.headers.get("content-length")) > 4096) {
-      return new Response("Request is too large", { status: 413 });
-    }
-    const upstream = await fetch(
-      new URL(new URL(request.url).pathname, brokerOrigin),
-      {
-        method: "POST",
-        headers,
-        body: request.body,
-        redirect: "manual",
-        signal: AbortSignal.timeout(12_000),
-      },
-    );
-    const responseHeaders = new Headers({ "Cache-Control": "no-store" });
-    const contentType = upstream.headers.get("content-type");
-    if (contentType) responseHeaders.set("content-type", contentType);
-    for (const cookie of upstream.headers.getSetCookie()) {
-      responseHeaders.append("set-cookie", cookie);
-    }
-    return new Response(upstream.body, {
-      status: upstream.status,
-      headers: responseHeaders,
-    });
-  } catch {
-    return new Response("Credential broker is unavailable", {
-      status: 502,
-      headers: { "Cache-Control": "no-store" },
-    });
-  }
-}
-
 const server = serve({
   routes: {
     [pageRoute]: index,
     "/auth/login": { POST: proxyBroker },
     "/auth/refresh": { POST: proxyBroker },
     "/storage/presign": { POST: proxyBroker },
-    "/storage/workspace.worker.js": new Response(worker, {
+    "/storage/database.worker.js": new Response(worker, {
       headers: { "Content-Type": "text/javascript", ...isolatedHeaders },
     }),
     "/storage/sqlite3.wasm": new Response(Bun.file(sqliteWasmPath), {

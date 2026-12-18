@@ -11,8 +11,8 @@ import { Plus } from "lucide-react";
 import {
   buildPageTree,
   pageTreeRootId as root,
-} from "../lib/workspace/page-tree";
-import type { Page } from "../lib/workspace/workspace-data";
+} from "../repository/models/workspace/page-tree";
+import type { Page } from "../repository/models/workspace/workspace-data";
 import { PageTreeRow } from "./PageTreeRow";
 
 const indent = 14;

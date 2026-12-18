@@ -8,29 +8,17 @@ import {
   type Manifest,
   type VersionedKey,
 } from "./manifest";
-import { SyncTransport } from "./transport";
-import type {
-  SyncBatch,
-  SyncCredentials,
-  SyncSnapshot,
-  SyncState,
-  SyncWorkspace,
-} from "./types";
+import type { SyncStore } from "./store";
+import type { SyncTransport } from "./types";
+import type { SyncBatch, SyncCredentials, SyncState } from "./types";
 
-function createTransport(workspace: SyncWorkspace): SyncTransport {
-  return new SyncTransport({
-    onSession: (session) =>
-      workspace.bind(`${session.userId}/${session.workspaceId}`),
-  });
-}
-
-export class WorkspaceSync<TSnapshot extends SyncSnapshot = SyncSnapshot> {
+export class SyncEngine {
   readonly #transport: SyncTransport;
   #running = false;
 
   constructor(
-    readonly workspace: SyncWorkspace<TSnapshot>,
-    transport = createTransport(workspace),
+    readonly store: SyncStore,
+    transport: SyncTransport,
   ) {
     this.#transport = transport;
   }
@@ -42,7 +30,7 @@ export class WorkspaceSync<TSnapshot extends SyncSnapshot = SyncSnapshot> {
     return {
       manifest: parseManifest(
         new TextDecoder().decode(remote.bytes),
-        this.workspace.schemaVersion,
+        this.store.schemaVersion,
       ),
       generation: remote.generation,
     };
@@ -59,13 +47,13 @@ export class WorkspaceSync<TSnapshot extends SyncSnapshot = SyncSnapshot> {
   }
 
   async #initialize() {
-    if (this.workspace.version !== 0)
-      throw new Error("The linked workspace manifest is missing.");
+    if (this.store.version !== 0)
+      throw new Error("The linked remote manifest is missing.");
     const key = snapshotKey(0);
-    await this.#storeSnapshot(0, await gzip(this.workspace.initialSnapshot()));
+    await this.#storeSnapshot(0, await gzip(this.store.initialSnapshot()));
     const manifest: Manifest = {
       version: 0,
-      schemaVersion: this.workspace.schemaVersion,
+      schemaVersion: this.store.schemaVersion,
       snapshot: { version: 0, key },
       changesets: [],
     };
@@ -73,7 +61,7 @@ export class WorkspaceSync<TSnapshot extends SyncSnapshot = SyncSnapshot> {
   }
 
   async #pull(manifest: Manifest) {
-    const current = this.workspace.version;
+    const current = this.store.version;
     if (manifest.version < current) throw new SyncRace();
     if (manifest.version === current) return;
     const restore = manifest.snapshot.version > current;
@@ -82,13 +70,13 @@ export class WorkspaceSync<TSnapshot extends SyncSnapshot = SyncSnapshot> {
       manifest.changesets.filter((batch) => batch.version > start),
     );
     const snapshot = restore
-      ? this.workspace.openSnapshot(
+      ? this.store.openSnapshot(
           await this.#transport.getObject(manifest.snapshot.key),
           start,
         )
       : undefined;
     try {
-      this.workspace.install(manifest.version, snapshot, batches);
+      this.store.install(manifest.version, snapshot, batches);
     } finally {
       snapshot?.close();
     }
@@ -97,15 +85,12 @@ export class WorkspaceSync<TSnapshot extends SyncSnapshot = SyncSnapshot> {
   async #storeSnapshot(version: number, body: Blob, receipt?: VersionedKey) {
     const key = snapshotKey(version);
     if (await this.#transport.putObject(key, body)) return;
-    const existing = this.workspace.openSnapshot(
+    const existing = this.store.openSnapshot(
       await this.#transport.getObject(key),
       version,
     );
     try {
-      if (
-        receipt &&
-        this.workspace.receiptKey(existing, version) !== receipt.key
-      ) {
+      if (receipt && this.store.receiptKey(existing, version) !== receipt.key) {
         throw new Error(
           "A snapshot already exists for a different revision history.",
         );
@@ -119,14 +104,14 @@ export class WorkspaceSync<TSnapshot extends SyncSnapshot = SyncSnapshot> {
     const batches = await this.#loadBatches(
       manifest.changesets.filter((batch) => batch.version <= version),
     );
-    const checkpoint = this.workspace.openSnapshot(
+    const checkpoint = this.store.openSnapshot(
       await this.#transport.getObject(manifest.snapshot.key),
       manifest.snapshot.version,
       true,
     );
     let snapshot: Uint8Array<ArrayBuffer>;
     try {
-      snapshot = this.workspace.checkpoint(checkpoint, batches);
+      snapshot = this.store.checkpoint(checkpoint, batches);
     } finally {
       checkpoint.close();
     }
@@ -154,10 +139,7 @@ export class WorkspaceSync<TSnapshot extends SyncSnapshot = SyncSnapshot> {
         }
         const { manifest, generation } = remote;
         await this.#pull(manifest);
-        const candidate = this.workspace.stage(
-          generation,
-          manifest.version + 1,
-        );
+        const candidate = this.store.stage(generation, manifest.version + 1);
         if (!candidate) {
           const checkpoint =
             manifest.version - (manifest.version % checkpointInterval);
@@ -197,7 +179,7 @@ export class WorkspaceSync<TSnapshot extends SyncSnapshot = SyncSnapshot> {
         if (!(error instanceof SyncRace)) throw error;
       }
     }
-    throw new Error("The workspace is still syncing. Retrying shortly.");
+    throw new Error("The remote sync is still in progress. Retrying shortly.");
   }
 
   async run(report: (state: SyncState) => void, credentials?: SyncCredentials) {

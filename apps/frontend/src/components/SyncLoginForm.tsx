@@ -1,4 +1,4 @@
-import type { SyncCredentials } from "../lib/sync";
+import type { SyncCredentials } from "../lib/sqlite-sync";
 
 type SyncLoginFormProps = {
   message?: string;
