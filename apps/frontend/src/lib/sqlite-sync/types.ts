@@ -4,6 +4,12 @@ export type SyncCredentials = {
   remember?: boolean;
 };
 
+export type SyncAuthorization = {
+  accessToken: string;
+  expiresAt: number;
+  storageNamespace: string;
+};
+
 export type SyncState =
   | { state: "idle" }
   | { state: "signed-out"; message?: string }
@@ -32,6 +38,7 @@ export interface SyncTransport {
   readonly signedOut: boolean;
   readonly authenticated: boolean;
   login(credentials: SyncCredentials): Promise<void>;
+  authorize?(session: SyncAuthorization): void;
   readManifest(): Promise<
     { bytes: Uint8Array; generation: string; crc32c: string } | undefined
   >;

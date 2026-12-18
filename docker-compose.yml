@@ -10,6 +10,7 @@ services:
       DATABASE_NAME: ${DATABASE_NAME:-workspace}
       FRONTEND_ORIGIN: http://localhost:3000
       GCS_BUCKET: ${GCS_BUCKET:-app-storage}
+      GCS_SIGNED_URL_TTL_SECONDS: ${GCS_SIGNED_URL_TTL_SECONDS:-1800}
       GCS_EMULATOR_INTERNAL_URL: http://fake-gcs-server:4443
       GCS_EMULATOR_PUBLIC_URL: http://localhost:4443
     ports:

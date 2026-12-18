@@ -4,6 +4,7 @@ import { SyncStore, type SyncStoreOptions } from "./store";
 import { SyncEngine } from "./sync-engine";
 import type {
   SyncConflict,
+  SyncAuthorization,
   SyncCredentials,
   SyncState,
   SyncTransport,
@@ -71,6 +72,10 @@ export class SqliteSyncPlugin {
 
   bind(namespace: string) {
     this.store.bind(namespace);
+  }
+
+  authorize(session: SyncAuthorization) {
+    this.#engine.authorize(session);
   }
 
   dismiss(id: number) {

@@ -85,6 +85,9 @@ account and a persistent local filesystem for `AUTH_DB_PATH`. Set
 `DATABASE_NAME` across deployments that should access the same database. Leave the two
 `GCS_EMULATOR_*` settings unset in production.
 
+Presigned storage URLs expire after 30 minutes by default. Set
+`GCS_SIGNED_URL_TTL_SECONDS` to change their lifetime (1–604800 seconds).
+
 Enable the IAM Service Account Credentials API and grant the runtime account
 `iam.serviceAccounts.signBlob` on the signing account. The runtime account
 needs permission to read manifest object metadata. The signer needs object

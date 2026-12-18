@@ -19,6 +19,7 @@ export type {
   SyncBatch,
   SyncCandidate,
   SyncConflict,
+  SyncAuthorization,
   SyncCredentials,
   SyncState,
   SyncTransport,

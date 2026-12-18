@@ -1,4 +1,8 @@
-import type { SyncCredentials, SyncUpdate } from "../../lib/sqlite-sync";
+import type {
+  SyncAuthorization,
+  SyncCredentials,
+  SyncUpdate,
+} from "../../lib/sqlite-sync";
 import { WorkspaceClient } from "../models/workspace/client";
 import { DatabaseWorkerClient } from "./worker-client";
 
@@ -7,6 +11,10 @@ export class SyncClient {
 
   bind(namespace: string) {
     return this.worker.request("sync", "bind", namespace);
+  }
+
+  authorize(session: SyncAuthorization) {
+    return this.worker.request("sync", "authorize", session);
   }
 
   status() {
@@ -27,7 +35,7 @@ export class SyncClient {
 
 export type DatabaseConnection = {
   workspace: Pick<WorkspaceClient, "load" | "save">;
-  sync: Pick<SyncClient, "status" | "bind" | "run" | "dismiss">;
+  sync: Pick<SyncClient, "status" | "bind" | "authorize" | "run" | "dismiss">;
   dispose(): void;
 };
 

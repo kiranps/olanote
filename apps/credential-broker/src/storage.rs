@@ -24,7 +24,8 @@ const ENCODE: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'_')
     .remove(b'.')
     .remove(b'~');
-const URL_SECONDS: i64 = 300;
+const DEFAULT_URL_SECONDS: i64 = 30 * 60;
+const MAX_URL_SECONDS: i64 = 7 * 24 * 60 * 60;
 const BAD_REQUEST: ApiError = ApiError(StatusCode::BAD_REQUEST, "Invalid storage request");
 const NOT_FOUND: ApiError = ApiError(StatusCode::NOT_FOUND, "Storage object is missing");
 const UNAVAILABLE: ApiError = ApiError(StatusCode::BAD_GATEWAY, "Storage is unavailable");
@@ -32,6 +33,7 @@ const UNAVAILABLE: ApiError = ApiError(StatusCode::BAD_GATEWAY, "Storage is unav
 pub struct Storage {
     http: Client,
     bucket: String,
+    url_seconds: i64,
     backend: Backend,
 }
 
@@ -116,6 +118,14 @@ fn valid_key(key: &str) -> bool {
 impl Storage {
     pub fn new() -> Result<Self, Box<dyn Error>> {
         let bucket = env::var("GCS_BUCKET").unwrap_or_else(|_| "app-storage".to_owned());
+        let url_seconds = match env::var("GCS_SIGNED_URL_TTL_SECONDS") {
+            Ok(value) => value.parse::<i64>()?,
+            Err(env::VarError::NotPresent) => DEFAULT_URL_SECONDS,
+            Err(error) => return Err(error.into()),
+        };
+        if !(1..=MAX_URL_SECONDS).contains(&url_seconds) {
+            return Err("GCS_SIGNED_URL_TTL_SECONDS must be between 1 and 604800".into());
+        }
         if bucket.len() < 3
             || bucket.len() > 63
             || !bucket
@@ -147,6 +157,7 @@ impl Storage {
                 .redirect(reqwest::redirect::Policy::none())
                 .build()?,
             bucket,
+            url_seconds,
             backend,
         })
     }
@@ -251,7 +262,7 @@ impl Storage {
             ("X-Goog-Algorithm", "GOOG4-RSA-SHA256".to_owned()),
             ("X-Goog-Credential", format!("{signer}/{scope}")),
             ("X-Goog-Date", timestamp.clone()),
-            ("X-Goog-Expires", URL_SECONDS.to_string()),
+            ("X-Goog-Expires", self.url_seconds.to_string()),
             ("X-Goog-SignedHeaders", signed_headers.clone()),
         ]);
         if let Some(generation) = generation {
@@ -415,7 +426,7 @@ pub async fn presign(
             .into_iter()
             .map(|(key, value)| (key.to_owned(), value))
             .collect(),
-        expires_at: now.unix_timestamp() + URL_SECONDS,
+        expires_at: now.unix_timestamp() + storage.url_seconds,
         generation: metadata.as_ref().map(|value| value.generation.clone()),
         crc32c: metadata.map(|value| value.crc32c),
     }))

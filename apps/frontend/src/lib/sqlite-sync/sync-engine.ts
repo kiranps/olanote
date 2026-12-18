@@ -10,7 +10,12 @@ import {
 } from "./manifest";
 import type { SyncStore } from "./store";
 import type { SyncTransport } from "./types";
-import type { SyncBatch, SyncCredentials, SyncState } from "./types";
+import type {
+  SyncAuthorization,
+  SyncBatch,
+  SyncCredentials,
+  SyncState,
+} from "./types";
 
 export class SyncEngine {
   readonly #transport: SyncTransport;
@@ -21,6 +26,13 @@ export class SyncEngine {
     transport: SyncTransport,
   ) {
     this.#transport = transport;
+  }
+
+  authorize(session: SyncAuthorization) {
+    if (!this.#transport.authorize) {
+      throw new Error("The sync transport does not support authorization.");
+    }
+    this.#transport.authorize(session);
   }
 
   async #manifest() {

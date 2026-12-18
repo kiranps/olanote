@@ -1,5 +1,6 @@
 import type {
   SyncCredentials,
+  SyncAuthorization,
   SyncMetadata,
   SyncUpdate,
 } from "../../lib/sqlite-sync";
@@ -10,6 +11,7 @@ export type DatabaseContracts = ModelContracts & {
   sync: {
     status: Operation<undefined, void>;
     bind: Operation<string, void>;
+    authorize: Operation<SyncAuthorization, void>;
     run: Operation<SyncCredentials | undefined, void, SyncUpdate>;
     dismiss: Operation<number, void>;
   };

@@ -3,12 +3,16 @@ import { SignedOutError, SyncRace } from "../../lib/sqlite-sync/errors";
 import { manifestKey } from "../../lib/sqlite-sync/manifest";
 import type {
   SyncCredentials,
+  SyncAuthorization,
   SyncTransport,
 } from "../../lib/sqlite-sync/types";
 
 import type { AuthSession } from "./auth";
 
-export type SyncSession = AuthSession;
+export type SyncSession = Pick<
+  AuthSession,
+  "storageNamespace" | "accessToken" | "expiresAt"
+>;
 
 type Ticket = {
   url: string;
@@ -59,6 +63,12 @@ export class SyncHttpTransport implements SyncTransport {
     await this.#authenticate(this.#endpoints.login, credentials);
   }
 
+  authorize(session: SyncAuthorization) {
+    this.#onSession?.(session);
+    this.#signedOut = false;
+    this.#session = session;
+  }
+
   async #authenticate(path: string, credentials?: SyncCredentials) {
     const response = await this.#fetch(path, {
       method: "POST",
@@ -82,7 +92,12 @@ export class SyncHttpTransport implements SyncTransport {
           : "The credential broker is unavailable.",
       );
     }
-    const session = (await response.json()) as SyncSession;
+    const authSession = (await response.json()) as AuthSession;
+    const session = {
+      storageNamespace: authSession.storageNamespace,
+      accessToken: authSession.accessToken,
+      expiresAt: authSession.expiresAt,
+    };
     this.#onSession?.(session);
     this.#signedOut = false;
     this.#session = session;

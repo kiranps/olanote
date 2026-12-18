@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import type { SyncCredentials } from "../lib/sqlite-sync";
+import type { SyncAuthorization, SyncCredentials } from "../lib/sqlite-sync";
 import { persistWorkspaceChange } from "../repository/models/workspace/client";
 import type { WorkspaceChange } from "../features/workspace/types";
 import {
@@ -8,7 +8,10 @@ import {
   type StorageState,
 } from "../features/workspace/persistence";
 
-export function useWorkspaceStorage(namespace: string) {
+export function useWorkspaceStorage(
+  namespace: string,
+  authorization?: SyncAuthorization,
+) {
   const queryClient = useQueryClient();
   const id = useId();
   const [queryKey] = useState(() => ["workspace", id] as const);
@@ -38,7 +41,7 @@ export function useWorkspaceStorage(namespace: string) {
     queryKey,
     queryFn: () => {
       if (!storage) throw new Error("Workspace storage is unavailable.");
-      return storage.load(namespace);
+      return storage.load(namespace, authorization);
     },
     enabled: storage !== undefined,
     staleTime: Infinity,

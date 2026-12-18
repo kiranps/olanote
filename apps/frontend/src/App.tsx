@@ -8,6 +8,7 @@ import { StorageStartup } from "./components/StorageStartup";
 import { SyncControls } from "./components/SyncControls";
 import { Workspace } from "./components/Workspace";
 import type { Account } from "./features/auth/session";
+import type { AuthSession } from "./repository/exapi/auth";
 import { useAuth } from "./hooks/useAuth";
 import { useWorkspaceStorage } from "./hooks/useWorkspaceStorage";
 import "./index.css";
@@ -40,9 +41,11 @@ function errorMessage(error: unknown) {
 
 function AuthenticatedWorkspace({
   account,
+  syncSession,
   onLogout,
 }: {
   account: Account;
+  syncSession?: AuthSession;
   onLogout: (message?: string) => Promise<void>;
 }) {
   const {
@@ -56,7 +59,7 @@ function AuthenticatedWorkspace({
     dismissConflict,
     flush,
     syncBeforeLogout,
-  } = useWorkspaceStorage(account.storageNamespace);
+  } = useWorkspaceStorage(account.storageNamespace, syncSession);
   const [loggingOut, setLoggingOut] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
   const syncState =
@@ -207,6 +210,7 @@ export function App() {
         <AuthenticatedWorkspace
           key={auth.account.storageNamespace}
           account={auth.account}
+          syncSession={auth.syncSession}
           onLogout={async (message) => {
             const remoteError = await auth.logout();
             setLogoutNotice(

@@ -1,5 +1,6 @@
 import type {
   SyncConflict,
+  SyncAuthorization,
   SyncCredentials,
   SyncState,
   SyncMetadata,
@@ -81,11 +82,20 @@ export class WorkspaceStorage {
     this.#dispatch();
   }
 
-  async load(namespace?: string): Promise<StorageState> {
+  async load(
+    namespace?: string,
+    authorization?: SyncAuthorization,
+  ): Promise<StorageState> {
     this.#client ??= this.createClient();
     const client = this.#client;
     try {
       if (namespace) await client.sync.bind(namespace);
+      if (authorization) {
+        if (authorization.storageNamespace !== namespace) {
+          throw new Error("The login session does not match this workspace.");
+        }
+        await client.sync.authorize(authorization);
+      }
       const result = await client.workspace.load();
       if (this.#disposed || this.#client !== client) {
         throw new Error("Workspace storage was closed.");

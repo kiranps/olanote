@@ -12,6 +12,8 @@ const authKey = ["auth", "account"] as const;
 export function useAuth() {
   const queryClient = useQueryClient();
   const [loginError, setLoginError] = useState<string>();
+  const [syncSession, setSyncSession] =
+    useState<Awaited<ReturnType<typeof loginAccount>>>();
   const account = useQuery({
     queryKey: authKey,
     queryFn: restoreAccount,
@@ -29,6 +31,7 @@ export function useAuth() {
     gcTime: 0,
     onError: (error) => setLoginError(error.message),
     onSuccess: (session) => {
+      setSyncSession(session);
       queryClient.setQueryData(authKey, rememberAccount(session));
     },
   });
@@ -44,6 +47,7 @@ export function useAuth() {
           : "Could not end the remote session.";
     } finally {
       forgetAccount();
+      setSyncSession(undefined);
       login.reset();
       setLoginError(undefined);
       queryClient.setQueryData(authKey, null);
@@ -53,6 +57,7 @@ export function useAuth() {
 
   return {
     account: account.data ?? null,
+    syncSession,
     loading: account.isPending,
     loggingIn: login.isPending,
     loginError,
