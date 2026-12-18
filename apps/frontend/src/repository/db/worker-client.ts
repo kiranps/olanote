@@ -1,9 +1,18 @@
-import type { DatabaseRequest, DatabaseResponse } from "./worker-protocol";
+import type {
+  DatabaseRequest,
+  DatabaseResponse,
+  DatabaseResult,
+  ServiceName,
+  ActionName,
+  RequestPayload,
+  RequestResult,
+  RequestEvent,
+} from "./worker-protocol";
 
 type Pending = {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
-  onEvent?: (event: string, payload: unknown) => void;
+  onEvent?: (event: unknown) => void;
 };
 
 export class DatabaseWorkerClient {
@@ -13,32 +22,37 @@ export class DatabaseWorkerClient {
 
   constructor(private readonly workerUrl = "/storage/database.worker.js") {}
 
-  request<T>(
-    model: string,
-    action: string,
-    payload?: unknown,
-    onEvent?: (event: string, payload: unknown) => void,
-  ): Promise<T> {
+  request<S extends ServiceName, A extends ActionName<S>>(
+    service: S,
+    action: A,
+    payload: RequestPayload<S, A>,
+    onEvent?: (event: RequestEvent<S, A>) => void,
+  ): Promise<DatabaseResult<RequestResult<S, A>>> {
     const id = ++this.#nextId;
-    return new Promise<T>((resolve, reject) => {
-      try {
-        const worker = this.#openWorker();
-        this.#pending.set(id, {
-          resolve: (value) => resolve(value as T),
-          reject,
-          onEvent,
-        });
-        worker.postMessage({
-          id,
-          model,
-          action,
-          payload,
-        } satisfies DatabaseRequest);
-      } catch (error) {
-        this.#pending.delete(id);
-        reject(error instanceof Error ? error : new Error(String(error)));
-      }
-    });
+    return new Promise<DatabaseResult<RequestResult<S, A>>>(
+      (resolve, reject) => {
+        try {
+          const worker = this.#openWorker();
+          this.#pending.set(id, {
+            resolve: (value) =>
+              resolve(value as DatabaseResult<RequestResult<S, A>>),
+            reject,
+            onEvent: onEvent
+              ? (event) => onEvent(event as RequestEvent<S, A>)
+              : undefined,
+          });
+          worker.postMessage({
+            id,
+            service,
+            action,
+            payload,
+          } satisfies DatabaseRequest);
+        } catch (error) {
+          this.#pending.delete(id);
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      },
+    );
   }
 
   dispose() {
@@ -56,7 +70,7 @@ export class DatabaseWorkerClient {
       const pending = this.#pending.get(data.id);
       if (!pending) return;
       if (data.type === "event") {
-        pending.onEvent?.(data.event, data.payload);
+        pending.onEvent?.(data.event);
         return;
       }
       this.#pending.delete(data.id);

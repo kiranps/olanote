@@ -1,4 +1,4 @@
-import type { PageDocument } from "../../../editor-schema";
+import type { PageDocument } from "../../editor-schema";
 
 export type Page = {
   id: string;

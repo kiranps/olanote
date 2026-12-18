@@ -8,9 +8,7 @@ export type OpenedDatabase = {
   db: Database;
 };
 
-export async function openOpfsDatabase(
-  path = "/workspace.sqlite3",
-): Promise<OpenedDatabase> {
+export async function openOpfsDatabase(path: string): Promise<OpenedDatabase> {
   const sqlite = await sqlite3InitModule();
   if (!sqlite.oo1.OpfsDb) {
     throw new Error(

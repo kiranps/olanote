@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import type { SyncCredentials } from "../lib/sqlite-sync";
-import { persistWorkspaceChange } from "../repository/models/workspace/workspace-api";
-import type { WorkspaceChange } from "../repository/models/workspace/workspace-data";
+import { persistWorkspaceChange } from "../repository/models/workspace/client";
+import type { WorkspaceChange } from "../features/workspace/types";
 import {
   WorkspaceStorage,
   type StorageState,
-} from "../repository/models/workspace/workspace-storage";
+} from "../features/workspace/persistence";
 
 export function useWorkspaceStorage() {
   const queryClient = useQueryClient();

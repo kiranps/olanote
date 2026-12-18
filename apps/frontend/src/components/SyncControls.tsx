@@ -16,7 +16,7 @@ import type {
   SyncCredentials,
   SyncState,
 } from "../lib/sqlite-sync";
-import type { SaveState } from "../repository/models/workspace/workspace-storage";
+import type { SaveState } from "../features/workspace/persistence";
 import { SyncLoginForm } from "./SyncLoginForm";
 
 type SyncControlsProps = {

@@ -5,12 +5,12 @@ import {
   getPagePath,
   getPageSubtreeIds,
   movePageInTree,
-} from "../repository/models/workspace/page-tree";
+} from "../features/workspace/page-tree";
 import {
   welcomePageId,
   type WorkspaceChange,
   type WorkspaceData,
-} from "../repository/models/workspace/workspace-data";
+} from "../features/workspace/types";
 
 const untitled = "Untitled";
 

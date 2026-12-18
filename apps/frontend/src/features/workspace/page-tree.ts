@@ -1,4 +1,4 @@
-import type { Page } from "./workspace-data";
+import type { Page } from "./types";
 
 export const pageTreeRootId = "workspace-root";
 

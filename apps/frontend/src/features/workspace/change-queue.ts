@@ -1,4 +1,4 @@
-import type { WorkspaceChange } from "./workspace-data";
+import type { WorkspaceChange } from "./types";
 
 export function appendChange(
   queue: WorkspaceChange[],

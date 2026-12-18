@@ -1,17 +1,5 @@
-import { createModels } from "../models";
-import type { ModelRegistry } from "./model";
-import { openOpfsDatabase } from "./sqlite";
+import { openDatabase } from "./database";
 import type { DatabaseRequest, DatabaseResponse } from "./worker-protocol";
-
-async function openDatabase(): Promise<ModelRegistry> {
-  const { sqlite, db } = await openOpfsDatabase();
-  try {
-    return createModels({ sqlite, db });
-  } catch (error) {
-    db.close();
-    throw error;
-  }
-}
 
 const database = openDatabase();
 
@@ -22,15 +10,33 @@ function respond(response: DatabaseResponse) {
 globalThis.addEventListener(
   "message",
   async ({ data }: MessageEvent<DatabaseRequest>) => {
-    const { id, model, action, payload } = data;
-    const notify = (event: string, payload?: unknown) =>
-      respond({ id, type: "event", event, payload });
+    const { id, service, action, payload } = data;
     try {
-      const models = await database;
-      const instance = models[model];
-      if (!instance) throw new Error(`Unknown database model: ${model}`);
-      const result = await instance.handle(action, payload, notify);
-      respond({ id, type: "result", result });
+      const {
+        services,
+        plugins: { sync },
+      } = await database;
+      // The RPC boundary is the only place where the typed action map is dynamic.
+      if (!Object.hasOwn(services, service))
+        throw new Error(`Unknown database service: ${service}`);
+      const handlers = services[service as keyof typeof services];
+      if (!Object.hasOwn(handlers, action))
+        throw new Error(`Unknown database action: ${action}`);
+      const handle = (
+        handlers as unknown as Record<
+          string,
+          (payload: unknown, notify: (event: unknown) => void) => unknown
+        >
+      )[action];
+      if (!handle) throw new Error(`Unknown database action: ${action}`);
+      const notify = (event: unknown) => respond({ id, type: "event", event });
+      const value = handle(payload, notify);
+      const result = value instanceof Promise ? await value : value;
+      respond({
+        id,
+        type: "result",
+        result: { data: result, sync: sync.metadata() },
+      });
     } catch (error) {
       respond({
         id,

@@ -34,6 +34,13 @@ OlaNote saves pages and BlockNote content to SQLite WASM in the browser's Origin
 
 Open one OlaNote tab per origin and profile. If a second tab cannot open the workspace, close the first tab and select **Try again**.
 
+The frontend uses one SQLite database, `workspace.sqlite3`. The database
+lifecycle and migrations are managed by `src/repository/db/`. Model definitions
+are registered in `src/repository/models/index.ts` and share that connection.
+The SQLite sync plugin in `src/lib/sqlite-sync/` captures writes to all model
+tables in the same transaction as the local changes. HTTP transport lives in
+`src/repository/exapi/`.
+
 This project was created using `bun init` in bun v1.4.5. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
 
 ## Sync locally

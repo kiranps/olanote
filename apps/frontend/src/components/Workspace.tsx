@@ -4,7 +4,7 @@ import { useWorkspace } from "../hooks/useWorkspace";
 import type {
   WorkspaceChange,
   WorkspaceData,
-} from "../repository/models/workspace/workspace-data";
+} from "../features/workspace/types";
 import { PageEditor } from "./PageEditor";
 import { PageNavigation } from "./PageNavigation";
 import { PageTitle } from "./PageTitle";

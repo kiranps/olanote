@@ -23,3 +23,9 @@ export type {
   SyncState,
   SyncTransport,
 } from "./types";
+export {
+  SqliteSyncPlugin,
+  type SyncMetadata,
+  type SyncUpdate,
+  type SyncPluginOptions,
+} from "./plugin";
