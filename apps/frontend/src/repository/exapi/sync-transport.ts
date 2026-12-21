@@ -154,9 +154,12 @@ export class SyncHttpTransport implements SyncTransport {
   }
 
   #storageFetch(ticket: Ticket, method: "GET" | "PUT", body?: BodyInit) {
+    const headers = new Headers(ticket.headers);
+    if (method === "GET" && ticket.url === "/storage/emulator/manifest")
+      headers.set("Authorization", `Bearer ${this.#session?.accessToken}`);
     return this.#fetch(ticket.url, {
       method,
-      headers: ticket.headers,
+      headers,
       body,
       credentials: "omit",
       cache: "no-store",
@@ -243,8 +246,7 @@ export class SyncHttpTransport implements SyncTransport {
     if (!response.ok)
       throw new Error("Could not download the remote manifest.");
     const bytes = new Uint8Array(await response.arrayBuffer());
-    // The emulator still issues generation-specific tickets because its CORS
-    // policy does not expose GCS metadata headers to browsers.
+    // Older brokers can still issue generation-specific tickets.
     const generation =
       ticket.generation ?? response.headers.get("x-goog-generation");
     const crc32c =

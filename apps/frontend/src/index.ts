@@ -27,6 +27,7 @@ const server = serve({
     "/auth/refresh": { POST: proxyBroker },
     "/auth/logout": { POST: proxyBroker },
     "/storage/presign": { POST: proxyBroker },
+    "/storage/emulator/manifest": { GET: proxyBroker },
     "/storage/database.worker.js": new Response(worker, {
       headers: { "Content-Type": "text/javascript", ...isolatedHeaders },
     }),

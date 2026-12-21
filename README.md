@@ -96,7 +96,8 @@ origin, with GET and PUT and the `Content-Type`, `Cache-Control`, and
 `x-goog-if-generation-match` headers. Include `x-goog-generation` and
 `x-goog-hash` in the bucket CORS `responseHeader` list so browsers can read
 manifest metadata directly from the download and reuse the signed GET URL.
-The local storage emulator still uses generation-specific manifest tickets.
+Local emulator manifest downloads use an authenticated same-origin broker route
+because the emulator does not expose these headers through CORS.
 Serve the frontend through its Bun
 server or route the broker authentication and storage endpoints through your
 same-origin proxy.

@@ -2,7 +2,8 @@ use crate::{ApiError, ApiResult, Broker, internal, required};
 use axum::{
     Json,
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, HeaderValue, StatusCode},
+    response::{IntoResponse, Response},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
@@ -76,10 +77,6 @@ pub struct Ticket {
     url: String,
     headers: BTreeMap<String, String>,
     expires_at: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    generation: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    crc32c: Option<String>,
 }
 
 fn encode(value: &str) -> String {
@@ -312,6 +309,63 @@ struct SigningRequest<'a> {
     now: OffsetDateTime,
 }
 
+// The emulator does not expose object metadata headers through browser CORS.
+// Read the metadata and the matching generation through the same-origin broker.
+pub async fn emulator_manifest(
+    State(broker): State<Arc<Broker>>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
+    let storage = &broker.storage;
+    let Backend::Emulator {
+        internal: emulator, ..
+    } = &storage.backend
+    else {
+        return Err(NOT_FOUND);
+    };
+    broker.auth.authorize(&headers)?;
+    let key = format!("{}/manifest.json", broker.namespace.object_prefix());
+    let metadata = storage.emulator_metadata(emulator, &key).await?;
+    let url = emulator
+        .join(&format!(
+            "/download/storage/v1/b/{}/o/{}",
+            storage.bucket,
+            encode(&key)
+        ))
+        .map_err(internal)?;
+    let download = storage
+        .http
+        .get(url)
+        .query(&[("generation", &metadata.generation)])
+        .send()
+        .await
+        .map_err(internal)?;
+    if matches!(
+        download.status(),
+        StatusCode::NOT_FOUND | StatusCode::PRECONDITION_FAILED
+    ) {
+        return Err(ApiError(
+            StatusCode::PRECONDITION_FAILED,
+            "Manifest changed during download",
+        ));
+    }
+    if !download.status().is_success() {
+        return Err(UNAVAILABLE);
+    }
+    let bytes = download.bytes().await.map_err(internal)?;
+    let mut response = bytes.into_response();
+    let headers = response.headers_mut();
+    headers.insert("content-type", HeaderValue::from_static("application/json"));
+    headers.insert(
+        "x-goog-generation",
+        HeaderValue::from_str(&metadata.generation).map_err(internal)?,
+    );
+    headers.insert(
+        "x-goog-hash",
+        HeaderValue::from_str(&format!("crc32c={}", metadata.crc32c)).map_err(internal)?,
+    );
+    Ok(response)
+}
+
 pub async fn presign(
     State(broker): State<Arc<Broker>>,
     headers: HeaderMap,
@@ -351,18 +405,11 @@ pub async fn presign(
             .to_owned(),
         );
     }
-    let metadata;
     let url = match &storage.backend {
-        Backend::Emulator {
-            internal: emulator,
-            public,
-        } => {
-            metadata = if manifest && !put {
-                Some(storage.emulator_metadata(emulator, &key).await?)
-            } else {
-                None
-            };
-            let mut url = if let Some(condition) = condition {
+        Backend::Emulator { public, .. } => {
+            if manifest && !put {
+                "/storage/emulator/manifest".to_owned()
+            } else if let Some(condition) = condition {
                 let mut url = public
                     .join(&format!("/{}/{}", storage.bucket, object_path(&key)))
                     .map_err(internal)?;
@@ -370,7 +417,7 @@ pub async fn presign(
                     .append_pair("uploadType", "media")
                     .append_pair("name", &key)
                     .append_pair("ifGenerationMatch", condition);
-                url
+                url.to_string()
             } else {
                 public
                     .join(&format!(
@@ -379,16 +426,11 @@ pub async fn presign(
                         encode(&key)
                     ))
                     .map_err(internal)?
-            };
-            if let Some(metadata) = &metadata {
-                url.query_pairs_mut()
-                    .append_pair("generation", &metadata.generation);
+                    .to_string()
             }
-            url.to_string()
         }
         Backend::Gcs { signer, token } => {
             let token = storage.access_token(token).await?;
-            metadata = None;
             if let Some(condition) = condition {
                 required_headers.insert("x-goog-if-generation-match", condition.to_owned());
             }
@@ -419,8 +461,6 @@ pub async fn presign(
             .map(|(key, value)| (key.to_owned(), value))
             .collect(),
         expires_at: now.unix_timestamp() + storage.url_seconds,
-        generation: metadata.as_ref().map(|value| value.generation.clone()),
-        crc32c: metadata.map(|value| value.crc32c),
     }))
 }
 

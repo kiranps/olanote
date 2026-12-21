@@ -14,7 +14,7 @@ export async function proxyBroker(request: Request) {
     const upstream = await fetch(
       new URL(new URL(request.url).pathname, brokerOrigin),
       {
-        method: "POST",
+        method: request.method,
         headers,
         body: request.body,
         redirect: "manual",
@@ -24,6 +24,10 @@ export async function proxyBroker(request: Request) {
     const responseHeaders = new Headers({ "Cache-Control": "no-store" });
     const contentType = upstream.headers.get("content-type");
     if (contentType) responseHeaders.set("content-type", contentType);
+    for (const name of ["x-goog-generation", "x-goog-hash"]) {
+      const value = upstream.headers.get(name);
+      if (value) responseHeaders.set(name, value);
+    }
     for (const cookie of upstream.headers.getSetCookie()) {
       responseHeaders.append("set-cookie", cookie);
     }
