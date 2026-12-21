@@ -191,17 +191,16 @@ impl Storage {
         Err("Could not initialize the emulator bucket".into())
     }
 
-    async fn metadata(&self, key: &str, token: Option<&str>) -> ApiResult<ObjectMetadata> {
-        let origin = match &self.backend {
-            Backend::Emulator { internal, .. } => internal.as_str().trim_end_matches('/'),
-            Backend::Gcs { .. } => "https://storage.googleapis.com",
-        };
+    async fn emulator_metadata(&self, emulator: &Url, key: &str) -> ApiResult<ObjectMetadata> {
+        let origin = emulator.as_str().trim_end_matches('/');
         let url = format!("{origin}/storage/v1/b/{}/o/{}", self.bucket, encode(key));
-        let mut request = self.http.get(url).query(&[("fields", "generation,crc32c")]);
-        if let Some(token) = token {
-            request = request.bearer_auth(token);
-        }
-        let response = request.send().await.map_err(internal)?;
+        let response = self
+            .http
+            .get(url)
+            .query(&[("fields", "generation,crc32c")])
+            .send()
+            .await
+            .map_err(internal)?;
         if response.status() == StatusCode::NOT_FOUND {
             return Err(NOT_FOUND);
         }
@@ -243,7 +242,6 @@ impl Storage {
         let SigningRequest {
             method,
             path,
-            generation,
             headers,
             now,
         } = input;
@@ -258,16 +256,13 @@ impl Storage {
             .iter()
             .map(|(key, value)| format!("{key}:{value}\n"))
             .collect::<String>();
-        let mut query = BTreeMap::from([
+        let query = BTreeMap::from([
             ("X-Goog-Algorithm", "GOOG4-RSA-SHA256".to_owned()),
             ("X-Goog-Credential", format!("{signer}/{scope}")),
             ("X-Goog-Date", timestamp.clone()),
             ("X-Goog-Expires", self.url_seconds.to_string()),
             ("X-Goog-SignedHeaders", signed_headers.clone()),
         ]);
-        if let Some(generation) = generation {
-            query.insert("generation", generation.to_owned());
-        }
         let query = query
             .iter()
             .map(|(key, value)| format!("{}={}", encode(key), encode(value)))
@@ -313,7 +308,6 @@ impl Storage {
 struct SigningRequest<'a> {
     method: &'a Method,
     path: &'a str,
-    generation: Option<&'a str>,
     headers: &'a BTreeMap<&'static str, String>,
     now: OffsetDateTime,
 }
@@ -359,9 +353,12 @@ pub async fn presign(
     }
     let metadata;
     let url = match &storage.backend {
-        Backend::Emulator { public, .. } => {
+        Backend::Emulator {
+            internal: emulator,
+            public,
+        } => {
             metadata = if manifest && !put {
-                Some(storage.metadata(&key, None).await?)
+                Some(storage.emulator_metadata(emulator, &key).await?)
             } else {
                 None
             };
@@ -391,11 +388,7 @@ pub async fn presign(
         }
         Backend::Gcs { signer, token } => {
             let token = storage.access_token(token).await?;
-            metadata = if manifest && !put {
-                Some(storage.metadata(&key, Some(&token)).await?)
-            } else {
-                None
-            };
+            metadata = None;
             if let Some(condition) = condition {
                 required_headers.insert("x-goog-if-generation-match", condition.to_owned());
             }
@@ -412,7 +405,6 @@ pub async fn presign(
                     SigningRequest {
                         method: &request.method,
                         path: &path,
-                        generation: metadata.as_ref().map(|value| value.generation.as_str()),
                         headers: &signed_headers,
                         now,
                     },

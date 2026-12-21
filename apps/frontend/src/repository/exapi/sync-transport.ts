@@ -2,8 +2,8 @@ import { gunzip } from "../../lib/sqlite-sync/archive";
 import { SignedOutError, SyncRace } from "../../lib/sqlite-sync/errors";
 import { manifestKey } from "../../lib/sqlite-sync/manifest";
 import type {
-  SyncCredentials,
   SyncAuthorization,
+  SyncCredentials,
   SyncTransport,
 } from "../../lib/sqlite-sync/types";
 
@@ -17,9 +17,13 @@ export type SyncSession = Pick<
 type Ticket = {
   url: string;
   headers: Record<string, string>;
+  expiresAt: number;
   generation?: string;
   crc32c?: string;
 };
+
+const ticketCacheLimit = 256;
+const ticketExpiryMargin = 30;
 
 const defaultEndpoints = {
   login: "/auth/login",
@@ -41,6 +45,7 @@ export type SyncTransportOptions = {
 export class SyncHttpTransport implements SyncTransport {
   #session?: SyncSession;
   #signedOut = false;
+  readonly #tickets = new Map<string, Ticket>();
   readonly #fetch: SyncFetch;
   readonly #onSession?: (session: SyncSession) => void;
   readonly #endpoints: typeof defaultEndpoints;
@@ -65,8 +70,16 @@ export class SyncHttpTransport implements SyncTransport {
 
   authorize(session: SyncAuthorization) {
     this.#onSession?.(session);
+    if (this.#session?.storageNamespace !== session.storageNamespace)
+      this.#tickets.clear();
     this.#signedOut = false;
     this.#session = session;
+  }
+
+  #clearSession() {
+    this.#tickets.clear();
+    this.#session = undefined;
+    this.#signedOut = true;
   }
 
   async #authenticate(path: string, credentials?: SyncCredentials) {
@@ -77,8 +90,7 @@ export class SyncHttpTransport implements SyncTransport {
       signal: AbortSignal.timeout(15_000),
     });
     if (response.status === 401) {
-      this.#session = undefined;
-      this.#signedOut = true;
+      this.#clearSession();
       throw new SignedOutError(
         credentials
           ? "Username or password is incorrect."
@@ -98,9 +110,7 @@ export class SyncHttpTransport implements SyncTransport {
       accessToken: authSession.accessToken,
       expiresAt: authSession.expiresAt,
     };
-    this.#onSession?.(session);
-    this.#signedOut = false;
-    this.#session = session;
+    this.authorize(session);
   }
 
   async #ticket(
@@ -121,14 +131,15 @@ export class SyncHttpTransport implements SyncTransport {
         body: JSON.stringify({ method, key, expectedGeneration }),
         signal: AbortSignal.timeout(15_000),
       });
+    let namespace = this.#session?.storageNamespace;
     let response = await request();
     if (response.status === 401) {
       await this.#authenticate(this.#endpoints.refresh);
+      namespace = this.#session?.storageNamespace;
       response = await request();
     }
     if (response.status === 401) {
-      this.#session = undefined;
-      this.#signedOut = true;
+      this.#clearSession();
       throw new SignedOutError(
         "Your session has expired. Please sign in again.",
       );
@@ -136,7 +147,10 @@ export class SyncHttpTransport implements SyncTransport {
     if (method === "GET" && key === manifestKey && response.status === 404)
       return;
     if (!response.ok) throw new Error("Could not obtain a storage URL.");
-    return (await response.json()) as Ticket;
+    const ticket = (await response.json()) as Ticket;
+    if (namespace !== this.#session?.storageNamespace || !this.#session)
+      throw new SignedOutError("The storage session has changed.");
+    return ticket;
   }
 
   #storageFetch(ticket: Ticket, method: "GET" | "PUT", body?: BodyInit) {
@@ -150,30 +164,113 @@ export class SyncHttpTransport implements SyncTransport {
     });
   }
 
-  async readManifest() {
-    const ticket = await this.#ticket("GET", manifestKey);
+  #cacheKey(method: "GET" | "PUT", key: string, generation?: string) {
+    if (!this.#session || (key === manifestKey && method === "PUT")) return;
+    return JSON.stringify([
+      this.#session.storageNamespace,
+      method,
+      key,
+      generation,
+    ]);
+  }
+
+  #rememberTicket(key: string, ticket: Ticket) {
+    if (!(ticket.expiresAt > Date.now() / 1000 + ticketExpiryMargin)) return;
+    this.#tickets.delete(key);
+    this.#tickets.set(key, ticket);
+    if (this.#tickets.size > ticketCacheLimit) {
+      const oldest = this.#tickets.keys().next().value;
+      if (oldest !== undefined) this.#tickets.delete(oldest);
+    }
+  }
+
+  async #objectFetch(
+    method: "GET" | "PUT",
+    key: string,
+    body?: BodyInit,
+    generation?: string,
+  ) {
+    if (!this.#session || this.#session.expiresAt <= Date.now() / 1000 + 15) {
+      await this.#authenticate(this.#endpoints.refresh);
+    }
+    const cacheKey =
+      body instanceof ReadableStream
+        ? undefined
+        : this.#cacheKey(method, key, generation);
+    if (cacheKey !== undefined) {
+      const cached = this.#tickets.get(cacheKey);
+      if (cached) {
+        this.#tickets.delete(cacheKey);
+        if (cached.expiresAt > Date.now() / 1000 + ticketExpiryMargin) {
+          this.#rememberTicket(cacheKey, cached);
+          const response = await this.#storageFetch(cached, method, body);
+          if (response.status !== 401 && response.status !== 403)
+            return { response, ticket: cached };
+          if (this.#tickets.get(cacheKey) === cached)
+            this.#tickets.delete(cacheKey);
+          if (this.#cacheKey(method, key, generation) !== cacheKey)
+            throw new SignedOutError("The storage session has changed.");
+        }
+      }
+    }
+
+    const ticket = await this.#ticket(method, key, generation);
     if (!ticket) return;
-    const response = await this.#storageFetch(ticket, "GET");
+    const freshKey =
+      body instanceof ReadableStream ||
+      (key === manifestKey && ticket.generation !== undefined)
+        ? undefined
+        : this.#cacheKey(method, key, generation);
+    if (freshKey !== undefined) this.#rememberTicket(freshKey, ticket);
+    const response = await this.#storageFetch(ticket, method, body);
+    if (
+      freshKey !== undefined &&
+      (response.status === 401 || response.status === 403) &&
+      this.#tickets.get(freshKey) === ticket
+    ) {
+      this.#tickets.delete(freshKey);
+    }
+    return { response, ticket };
+  }
+
+  async readManifest() {
+    const result = await this.#objectFetch("GET", manifestKey);
+    if (!result) return;
+    const { response, ticket } = result;
+    if (response.status === 404 && ticket.generation === undefined) return;
     if (response.status === 404 || response.status === 412)
       throw new SyncRace();
     if (!response.ok)
       throw new Error("Could not download the remote manifest.");
     const bytes = new Uint8Array(await response.arrayBuffer());
-    if (!ticket.generation || !ticket.crc32c)
+    // The emulator still issues generation-specific tickets because its CORS
+    // policy does not expose GCS metadata headers to browsers.
+    const generation =
+      ticket.generation ?? response.headers.get("x-goog-generation");
+    const crc32c =
+      ticket.generation !== undefined
+        ? ticket.crc32c
+        : response.headers
+            .get("x-goog-hash")
+            ?.split(",")
+            .map((hash) => hash.trim())
+            .find((hash) => hash.startsWith("crc32c="))
+            ?.slice("crc32c=".length);
+    if (!generation || !/^[1-9]\d*$/.test(generation) || !crc32c)
       throw new Error(
-        "Storage did not return the manifest generation and checksum.",
+        "Storage did not return the manifest generation and checksum. Check the bucket CORS configuration.",
       );
     return {
       bytes,
-      generation: ticket.generation,
-      crc32c: ticket.crc32c,
+      generation,
+      crc32c,
     };
   }
 
   async getObject(key: string) {
-    const ticket = await this.#ticket("GET", key);
-    if (!ticket) throw new Error("Missing storage URL.");
-    const response = await this.#storageFetch(ticket, "GET");
+    const result = await this.#objectFetch("GET", key);
+    if (!result) throw new Error("Missing storage URL.");
+    const { response } = result;
     if (!response.ok)
       throw new Error(
         `Could not download ${key.startsWith("snapshots/") ? "a snapshot" : "a published changeset"}.`,
@@ -182,9 +279,9 @@ export class SyncHttpTransport implements SyncTransport {
   }
 
   async putObject(key: string, body: BodyInit, generation?: string) {
-    const ticket = await this.#ticket("PUT", key, generation);
-    if (!ticket) throw new Error("Missing storage URL.");
-    const response = await this.#storageFetch(ticket, "PUT", body);
+    const result = await this.#objectFetch("PUT", key, body, generation);
+    if (!result) throw new Error("Missing storage URL.");
+    const { response } = result;
     if (response.status === 412) return false;
     if (!response.ok) throw new Error("Could not upload to remote storage.");
     return true;

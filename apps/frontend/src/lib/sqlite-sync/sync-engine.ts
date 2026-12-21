@@ -175,7 +175,7 @@ export class SyncEngine {
             );
           }
         }
-        await this.#transport.putObject(
+        const published = await this.#transport.putObject(
           manifestKey,
           JSON.stringify({
             ...manifest,
@@ -187,6 +187,13 @@ export class SyncEngine {
           }),
           generation,
         );
+        if (published) {
+          this.store.acknowledge(candidate);
+          const checkpoint =
+            candidate.version - (candidate.version % checkpointInterval);
+          if (!this.store.pending && checkpoint <= manifest.snapshot.version)
+            return;
+        }
       } catch (error) {
         if (!(error instanceof SyncRace)) throw error;
       }

@@ -178,6 +178,23 @@ export class SyncStore {
     });
   }
 
+  acknowledge(candidate: SyncCandidate) {
+    this.db.transaction(() => {
+      if (
+        this.candidate?.key !== candidate.key ||
+        candidate.version !== this.version + 1
+      ) {
+        throw new Error("The published changeset is no longer staged.");
+      }
+      this.#dropThrough(candidate.through);
+      this.db.exec("DELETE FROM sync_candidate");
+      this.db.exec({
+        sql: "UPDATE sync_state SET version = ?",
+        bind: [candidate.version],
+      });
+    });
+  }
+
   install(
     version: number,
     snapshot: SyncSnapshotHandle | undefined,
