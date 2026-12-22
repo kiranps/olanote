@@ -20,8 +20,6 @@ export class DatabaseWorkerClient {
   #nextId = 0;
   #pending = new Map<number, Pending>();
 
-  constructor(private readonly workerUrl = "/storage/database.worker.js") {}
-
   request<S extends ServiceName, A extends ActionName<S>>(
     service: S,
     action: A,
@@ -63,7 +61,7 @@ export class DatabaseWorkerClient {
 
   #openWorker() {
     if (this.#worker) return this.#worker;
-    const worker = new Worker(new URL(this.workerUrl, location.origin), {
+    const worker = new Worker(new URL("./worker.ts", import.meta.url), {
       type: "module",
     });
     worker.onmessage = ({ data }: MessageEvent<DatabaseResponse>) => {

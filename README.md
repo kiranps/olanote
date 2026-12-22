@@ -1,4 +1,4 @@
-# bun-react-tailwind-template
+# OlaNote
 
 Run the following commands from `apps/frontend`.
 
@@ -14,16 +14,19 @@ To start a development server:
 bun dev
 ```
 
-To run for production:
+To build and preview the production bundle locally:
 
 ```bash
-bun start
+bun run build
+bun run preview
 ```
+
+Stop the development server before starting preview. Both use port 3000. Deploy the generated `apps/frontend/dist/` directory through a production web server.
 
 To type check:
 
 ```bash
-bun check
+bun run typecheck
 ```
 
 Run `bun run lint` to lint the code, `bun run format` to apply formatting, and `bun run format:check` to check formatting.
@@ -41,7 +44,7 @@ The SQLite sync plugin in `src/lib/sqlite-sync/` captures writes to all model
 tables in the same transaction as the local changes. HTTP transport lives in
 `src/repository/exapi/`.
 
-This project was created using `bun init` in bun v1.4.5. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+Use Bun 1.4.5 for dependency management and tests, and Node.js 24 LTS for Vite.
 
 ## Sync locally
 
@@ -67,7 +70,7 @@ sync control to retry, and the account menu to log out after a final sync
 attempt. Use a second browser profile to
 open the same account and workspace on another replica. To use a different
 frontend origin, update `FRONTEND_ORIGIN` in `docker-compose.yml`.
-The Bun server uses `CREDENTIAL_BROKER_URL` when the broker is at an address
+The Vite development and preview servers use `CREDENTIAL_BROKER_URL` when the broker is at an address
 other than `http://localhost:8080`.
 
 The browser saves each local edit to OPFS SQLite first. SQLite changesets
@@ -98,9 +101,28 @@ origin, with GET and PUT and the `Content-Type`, `Cache-Control`, and
 manifest metadata directly from the download and reuse the signed GET URL.
 Local emulator manifest downloads use an authenticated same-origin broker route
 because the emulator does not expose these headers through CORS.
-Serve the frontend through its Bun
-server or route the broker authentication and storage endpoints through your
-same-origin proxy.
+Serve the Vite production build through a same-origin reverse proxy. For example, with Caddy, replace the hostname and filesystem path below with your deployment settings and set `CREDENTIAL_BROKER_URL` in the Caddy process environment if needed.
+
+```caddyfile
+notes.example.com {
+    header {
+        Cross-Origin-Opener-Policy same-origin
+        Cross-Origin-Embedder-Policy require-corp
+        Cross-Origin-Resource-Policy same-origin
+    }
+    @broker path /auth/login /auth/refresh /auth/logout /storage/presign /storage/emulator/manifest
+    handle @broker {
+        reverse_proxy {$CREDENTIAL_BROKER_URL:localhost:8080}
+    }
+    handle {
+        root * /srv/olanote/dist
+        try_files {path} /index.html
+        file_server
+    }
+}
+```
+
+Set the broker `FRONTEND_ORIGIN` to the public HTTPS origin.
 
 Objects live under `gs://app-storage/users/{username}/{app_name}/{database_name}/`
 with `APP_NAME=olanote` and `DATABASE_NAME=workspace` by default. The local

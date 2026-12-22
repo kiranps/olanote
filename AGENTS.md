@@ -4,18 +4,18 @@
 
 The frontend application lives in `apps/frontend/`.
 
-- `apps/frontend/src/index.ts` runs the Bun server, defines the API routes, and serves `src/index.html` for unmatched routes.
-- `apps/frontend/src/frontend.tsx` mounts React. `apps/frontend/src/App.tsx` renders the page and `apps/frontend/src/APITester.tsx` provides a form for trying the API.
+- `apps/frontend/vite.config.ts` configures Vite, the credential broker proxy, and cross-origin isolation. `apps/frontend/index.html` is the HTML entry point.
+- `apps/frontend/src/frontend.tsx` mounts React. `apps/frontend/src/App.tsx` renders the page.
 - `apps/frontend/src/index.css` imports Tailwind CSS and holds shared styles. SVG assets live alongside the UI in `apps/frontend/src/`.
-- `apps/frontend/build.ts` bundles the HTML entry points and their assets into `apps/frontend/dist/`. `apps/frontend/bunfig.toml` configures the Tailwind plugin for the dev server.
+- Vite bundles the frontend, SQLite WASM, and workers into `apps/frontend/dist/`.
 
 ## Build and Development
 
-Run these commands from `apps/frontend/` with Bun 1.4.5, the version recorded in the README.
+Run these commands from `apps/frontend/` with Bun 1.4.5 and Node.js 24 LTS.
 
 - `bun install` installs dependencies from `bun.lock`.
 - `bun dev` starts the server with hot reloading. Open the URL printed in the terminal.
-- `bun start` starts the server in production mode.
+- `bun run preview` serves the production build locally on port 3000. Production serves `dist/` through a reverse proxy.
 - `bun run build` rebuilds the minified browser bundle in `dist/`.
 - `bun run typecheck` checks the project against `tsconfig.json`.
 
@@ -25,7 +25,7 @@ Use strict TypeScript and TSX for React components. Match the existing two-space
 
 ## Testing
 
-For new automated tests, use `bun:test`, name files `*.test.ts` or `*.test.tsx`, and run `bun test`. This checkout has no test suite or configured coverage threshold. For API changes, use the browser form to verify GET and PUT requests to `/api/hello` and a GET request to `/api/hello/Ada`. Check the returned JSON.
+For new automated tests, use `bun:test`, name files `*.test.ts` or `*.test.tsx`, and run `bun test`. Run the existing SQLite and sync tests. For broker or frontend proxy changes, verify login, refresh, logout, and workspace synchronization in the browser.
 
 ## Commits and Pull Requests
 
