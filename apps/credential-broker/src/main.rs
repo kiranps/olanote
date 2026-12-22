@@ -3,12 +3,13 @@ mod storage;
 
 use axum::{
     Router,
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware,
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use std::{env, error::Error, sync::Arc};
+use tower_http::cors::CorsLayer;
 
 type ApiResult<T> = Result<T, ApiError>;
 
@@ -136,6 +137,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .storage
         .initialize(&broker.namespace.app_name)
         .await?;
+    let cors = CorsLayer::new()
+        .allow_origin(HeaderValue::from_str(&broker.origin)?)
+        .allow_methods([Method::GET, Method::POST])
+        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
+        .allow_credentials(true);
     let app = Router::new()
         .route("/health", get(|| async { StatusCode::NO_CONTENT }))
         .route("/auth/login", post(auth::login))
@@ -143,6 +149,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .route("/auth/logout", post(auth::logout))
         .route("/storage/presign", post(storage::presign))
         .layer(axum::extract::DefaultBodyLimit::max(4096))
+        .layer(cors)
         .layer(middleware::from_fn(
             |request: axum::extract::Request, next: middleware::Next| async move {
                 let method = request.method().clone();

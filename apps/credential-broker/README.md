@@ -34,7 +34,7 @@ Build a release binary with `cargo build --release --locked`. Build the containe
 
 ## HTTP API
 
-All responses carry `Cache-Control: no-store`. The service accepts JSON request bodies up to 4 KiB.
+All responses carry `Cache-Control: no-store`. The service accepts JSON request bodies up to 4 KiB. CORS allows credentialed requests from the exact `FRONTEND_ORIGIN`, with GET and POST methods and the `Content-Type` and `Authorization` request headers. The frontend and broker should use same-site origins for refresh cookies.
 
 | Method and path | Purpose |
 | --- | --- |
