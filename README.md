@@ -70,8 +70,10 @@ sync control to retry, and the account menu to log out after a final sync
 attempt. Use a second browser profile to
 open the same account and workspace on another replica. To use a different
 frontend origin, update `FRONTEND_ORIGIN` in `docker-compose.yml`.
-The Vite development and preview servers use `CREDENTIAL_BROKER_URL` when the broker is at an address
-other than `http://localhost:8080`.
+The browser calls the credential broker directly at `http://localhost:8080`.
+Set `VITE_CREDENTIAL_BROKER_URL` in the frontend environment before starting Vite
+or building the frontend to use a different broker origin. The broker permits
+credentialed CORS requests from its configured `FRONTEND_ORIGIN`.
 
 The browser saves each local edit to OPFS SQLite first. SQLite changesets
 remain queued until GCS accepts the manifest update. If concurrent edits
@@ -102,7 +104,11 @@ manifest metadata directly from the download and reuse the signed GET URL.
 Local storage URLs use the same-origin `/gcs/` proxy in Vite, which forwards
 requests to `http://localhost:4443` (override with `GCS_PROXY_TARGET`).
 The browser reads generation and checksum headers directly from storage responses.
-Serve the Vite production build through a same-origin reverse proxy. For example, with Caddy, replace the hostname and filesystem path below with your deployment settings and set `CREDENTIAL_BROKER_URL` in the Caddy process environment if needed.
+Serve the Vite production build and the credential broker on HTTPS origins
+within the same site (for example, `notes.example.com` and `broker.example.com`),
+so the strict SameSite refresh cookie can be sent on auth requests. Build with
+`VITE_CREDENTIAL_BROKER_URL=https://broker.example.com` and set the broker
+`FRONTEND_ORIGIN=https://notes.example.com`. For example, Caddy can serve both:
 
 ```caddyfile
 notes.example.com {
@@ -111,19 +117,15 @@ notes.example.com {
         Cross-Origin-Embedder-Policy require-corp
         Cross-Origin-Resource-Policy same-origin
     }
-    @broker path /auth/login /auth/refresh /auth/logout /storage/presign
-    handle @broker {
-        reverse_proxy {$CREDENTIAL_BROKER_URL:localhost:8080}
-    }
-    handle {
-        root * /srv/olanote/dist
-        try_files {path} /index.html
-        file_server
-    }
+    root * /srv/olanote/dist
+    try_files {path} /index.html
+    file_server
+}
+
+broker.example.com {
+    reverse_proxy localhost:8080
 }
 ```
-
-Set the broker `FRONTEND_ORIGIN` to the public HTTPS origin.
 
 Objects live under `gs://app-storage/users/{username}/{app_name}/{database_name}/`
 with `APP_NAME=olanote` and `DATABASE_NAME=workspace` by default. The local

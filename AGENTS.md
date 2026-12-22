@@ -4,7 +4,7 @@
 
 The frontend application lives in `apps/frontend/`.
 
-- `apps/frontend/vite.config.ts` configures Vite, the credential broker proxy, and cross-origin isolation. `apps/frontend/index.html` is the HTML entry point.
+- `apps/frontend/vite.config.ts` configures Vite, the local storage proxy, and cross-origin isolation. `apps/frontend/index.html` is the HTML entry point.
 - `apps/frontend/src/frontend.tsx` mounts React. `apps/frontend/src/App.tsx` renders the page.
 - `apps/frontend/src/index.css` imports Tailwind CSS and holds shared styles. SVG assets live alongside the UI in `apps/frontend/src/`.
 - Vite bundles the frontend, SQLite WASM, and workers into `apps/frontend/dist/`.
@@ -25,7 +25,7 @@ Use strict TypeScript and TSX for React components. Match the existing two-space
 
 ## Testing
 
-For new automated tests, use `bun:test`, name files `*.test.ts` or `*.test.tsx`, and run `bun test`. Run the existing SQLite and sync tests. For broker or frontend proxy changes, verify login, refresh, logout, and workspace synchronization in the browser.
+For new automated tests, use `bun:test`, name files `*.test.ts` or `*.test.tsx`, and run `bun test`. Run the existing SQLite and sync tests. For broker or frontend storage proxy changes, verify login, refresh, logout, and workspace synchronization in the browser.
 
 ## Commits and Pull Requests
 

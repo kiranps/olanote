@@ -8,6 +8,7 @@ import type {
 } from "../../lib/sqlite-sync/types";
 
 import type { AuthSession } from "./auth";
+import { brokerUrl } from "./broker-url";
 
 export type SyncSession = Pick<
   AuthSession,
@@ -26,9 +27,9 @@ const ticketCacheLimit = 256;
 const ticketExpiryMargin = 30;
 
 const defaultEndpoints = {
-  login: "/auth/login",
-  refresh: "/auth/refresh",
-  presign: "/storage/presign",
+  login: brokerUrl("/auth/login"),
+  refresh: brokerUrl("/auth/refresh"),
+  presign: brokerUrl("/storage/presign"),
 };
 
 export type SyncFetch = (
@@ -85,6 +86,7 @@ export class SyncHttpTransport implements SyncTransport {
   async #authenticate(path: string, credentials?: SyncCredentials) {
     const response = await this.#fetch(path, {
       method: "POST",
+      credentials: "include",
       headers: credentials ? { "Content-Type": "application/json" } : undefined,
       body: credentials ? JSON.stringify(credentials) : undefined,
       signal: AbortSignal.timeout(15_000),
@@ -124,6 +126,7 @@ export class SyncHttpTransport implements SyncTransport {
     const request = () =>
       this.#fetch(this.#endpoints.presign, {
         method: "POST",
+        credentials: "omit",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${this.#session?.accessToken}`,

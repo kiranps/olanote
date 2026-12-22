@@ -5,15 +5,12 @@ import { defineConfig, loadEnv } from "vite";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const broker = env.CREDENTIAL_BROKER_URL ?? "http://localhost:8080";
   const headers = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Embedder-Policy": "require-corp",
     "Cross-Origin-Resource-Policy": "same-origin",
   };
   const proxy = {
-    "^/auth/(login|refresh|logout)(?:\\?|$)": { target: broker },
-    "^/storage/presign(?:\\?|$)": { target: broker },
     "/gcs/": {
       target: env.GCS_PROXY_TARGET ?? "http://localhost:4443",
       changeOrigin: true,

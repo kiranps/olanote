@@ -1,4 +1,5 @@
 import type { SyncCredentials } from "../../lib/sqlite-sync";
+import { brokerUrl } from "./broker-url";
 
 export type AuthSession = {
   username: string;
@@ -22,9 +23,9 @@ export class AuthError extends Error {
 async function request(path: string, credentials?: SyncCredentials) {
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(brokerUrl(path), {
       method: "POST",
-      credentials: "same-origin",
+      credentials: "include",
       headers: credentials ? { "Content-Type": "application/json" } : undefined,
       body: credentials ? JSON.stringify(credentials) : undefined,
       signal: AbortSignal.timeout(15_000),

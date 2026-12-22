@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { gzip } from "../../lib/sqlite-sync/archive";
 import { SyncHttpTransport } from "./sync-transport";
+import { brokerUrl } from "./broker-url";
 
 const objectKey = "changesets/example.bin.gz";
 
@@ -16,7 +17,7 @@ function setup(legacyManifest = false) {
     fetch: async (input, init) => {
       const url = String(input);
       calls.push(`${init?.method} ${url}`);
-      if (url === "/storage/presign") {
+      if (url === brokerUrl("/storage/presign")) {
         return Response.json({
           url: `https://storage.example/${++count}`,
           headers: {},
@@ -72,10 +73,10 @@ test("reuses immutable object tickets separately for GET and PUT", async () => {
   await transport.putObject(objectKey, "data");
   await transport.putObject(objectKey, "data");
   expect(calls).toEqual([
-    "POST /storage/presign",
+    `POST ${brokerUrl("/storage/presign")}`,
     "GET https://storage.example/1",
     "GET https://storage.example/1",
-    "POST /storage/presign",
+    `POST ${brokerUrl("/storage/presign")}`,
     "PUT https://storage.example/2",
     "PUT https://storage.example/2",
   ]);
@@ -92,15 +93,15 @@ test("reuses latest manifest GET URLs but keeps generation-specific tickets fres
   expect(first?.crc32c).toBe("checksum==");
   expect(second?.generation).not.toBe(first?.generation);
   expect(calls.slice(-3)).toEqual([
-    "POST /storage/presign",
+    `POST ${brokerUrl("/storage/presign")}`,
     "GET https://storage.example/3",
     "GET https://storage.example/3",
   ]);
   await transport.putObject("manifest.json", "{}", "1");
   await transport.putObject("manifest.json", "{}", "1");
-  expect(calls.filter((call) => call === "POST /storage/presign")).toHaveLength(
-    5,
-  );
+  expect(
+    calls.filter((call) => call === `POST ${brokerUrl("/storage/presign")}`),
+  ).toHaveLength(5);
 
   const legacy = setup(true);
   const legacyFirst = await legacy.transport.readManifest();
@@ -108,7 +109,9 @@ test("reuses latest manifest GET URLs but keeps generation-specific tickets fres
   expect(legacyFirst?.generation).toBe("1");
   expect(legacySecond?.generation).toBe("2");
   expect(
-    legacy.calls.filter((call) => call === "POST /storage/presign"),
+    legacy.calls.filter(
+      (call) => call === `POST ${brokerUrl("/storage/presign")}`,
+    ),
   ).toHaveLength(2);
 });
 
@@ -119,7 +122,7 @@ test("refreshes rejected cached URLs and preserves conditional PUT failures", as
   await transport.getObject(objectKey);
   expect(calls.slice(-3)).toEqual([
     "GET https://storage.example/1",
-    "POST /storage/presign",
+    `POST ${brokerUrl("/storage/presign")}`,
     "GET https://storage.example/2",
   ]);
   await transport.putObject(objectKey, "data");
@@ -135,7 +138,7 @@ test("clears cached tickets when the namespace changes", async () => {
   await transport.getObject(objectKey);
   authorize("alice");
   await transport.getObject(objectKey);
-  expect(calls.filter((call) => call === "POST /storage/presign")).toHaveLength(
-    3,
-  );
+  expect(
+    calls.filter((call) => call === `POST ${brokerUrl("/storage/presign")}`),
+  ).toHaveLength(3);
 });
