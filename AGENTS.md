@@ -29,4 +29,4 @@ For new automated tests, use `bun:test`, name files `*.test.ts` or `*.test.tsx`,
 
 ## Commits and Pull Requests
 
-Git history is unavailable in this checkout. Use a short, imperative commit subject. In the pull request, summarize the change, list the checks you ran, link any related issue, and include screenshots for visible UI changes. Delegate Git commit work and commit message generation to the committer subagent.
+Git history is unavailable in this checkout. Use a short, imperative commit subject. In the pull request, summarize the change, list the checks you ran, link any related issue, and include screenshots for visible UI changes.
