@@ -10,9 +10,7 @@ import type {
 import type { AuthSession } from "./auth";
 import { brokerUrl } from "./broker-url";
 
-const emulatorUrl =
-  import.meta.env.VITE_GCS_EMULATOR_URL ??
-  (import.meta.env.DEV ? "http://localhost:4443" : "");
+const emulatorUrl = import.meta.env.VITE_GCS_EMULATOR_URL ?? "";
 
 export type SyncSession = Pick<
   AuthSession,

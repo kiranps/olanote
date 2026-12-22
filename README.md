@@ -70,10 +70,12 @@ sync control to retry, and the account menu to log out after a final sync
 attempt. Use a second browser profile to
 open the same account and workspace on another replica. To use a different
 frontend origin, update `FRONTEND_ORIGIN` in `docker-compose.yml`.
-The browser calls the credential broker directly at `http://localhost:8080`.
-Set `VITE_CREDENTIAL_BROKER_URL` in the frontend environment before starting Vite
-or building the frontend to use a different broker origin. The broker permits
-credentialed CORS requests from its configured `FRONTEND_ORIGIN`.
+The frontend reads service URLs from `apps/frontend/.env.local`. Copy
+`apps/frontend/.env.local.example` to that path and set
+`VITE_CREDENTIAL_BROKER_URL` and `VITE_GCS_EMULATOR_URL` for your local
+services. Vite loads the file at startup, so restart it after changing URLs.
+The broker permits credentialed CORS requests from its configured
+`FRONTEND_ORIGIN`.
 
 The browser saves each local edit to OPFS SQLite first. SQLite changesets
 remain queued until GCS accepts the manifest update. If concurrent edits
@@ -102,13 +104,13 @@ origin, with GET and PUT and the `Content-Type`, `Cache-Control`, and
 `x-goog-hash` in the bucket CORS `responseHeader` list so browsers can read
 manifest metadata directly from the download and reuse the signed GET URL.
 The browser calls the local emulator directly at `http://localhost:4443`.
-Set `VITE_GCS_EMULATOR_URL` in the frontend environment if it runs at another
-origin. The browser calls the emulator directly, so CORS must allow the frontend
-origin and expose `x-goog-generation` and `x-goog-hash`.
+The browser calls it directly, so CORS must allow the frontend origin and expose
+`x-goog-generation` and `x-goog-hash`.
 Serve the Vite production build and the credential broker on HTTPS origins
 within the same site (for example, `notes.example.com` and `broker.example.com`),
 so the strict SameSite refresh cookie can be sent on auth requests. Build with
-`VITE_CREDENTIAL_BROKER_URL=https://broker.example.com` and set the broker
+`VITE_CREDENTIAL_BROKER_URL=https://broker.example.com` in
+`apps/frontend/.env.local` and set the broker
 `FRONTEND_ORIGIN=https://notes.example.com`. For example, Caddy can serve both:
 
 ```caddyfile
