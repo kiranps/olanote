@@ -13,8 +13,8 @@ services:
       GCS_BUCKET: ${GCS_BUCKET:-app-storage}
       GCS_SIGNED_URL_TTL_SECONDS: ${GCS_SIGNED_URL_TTL_SECONDS:-1800}
       GCS_EMULATOR_INTERNAL_URL: http://fake-gcs-server:4443
-      GCS_EMULATOR_PUBLIC_URL: http://localhost:4443
-      GCS_EMULATOR_FRONTEND_URL: http://localhost:4443
+      GCS_EMULATOR_PUBLIC_URL: http://localhost:4444
+      GCS_EMULATOR_FRONTEND_URL: http://localhost:4444
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

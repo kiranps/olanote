@@ -103,7 +103,9 @@ origin, with GET and PUT and the `Content-Type`, `Cache-Control`, and
 `x-goog-if-generation-match` headers. Include `x-goog-generation` and
 `x-goog-hash` in the bucket CORS `responseHeader` list so browsers can read
 manifest metadata directly from the download and reuse the signed GET URL.
-The browser calls the local emulator directly at `http://localhost:4443`.
+The browser calls the local emulator proxy at `http://localhost:4444`. Vite
+forwards requests to the emulator at `http://localhost:4443` and exposes the
+manifest generation and checksum headers to browser code.
 The browser calls it directly, so CORS must allow the frontend origin and expose
 `x-goog-generation` and `x-goog-hash`.
 Serve the Vite production build and the credential broker on HTTPS origins
