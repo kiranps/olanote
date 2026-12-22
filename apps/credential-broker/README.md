@@ -32,6 +32,8 @@ cargo run
 
 Build a release binary with `cargo build --release --locked`. Build the container with `docker build -t credential-broker .`; it listens on port 8080 and runs as an unprivileged user. Mount persistent storage at `/data` to retain the SQLite token database across container restarts.
 
+The Dockerfile uses persistent Cargo registry and target cache mounts supported by Podman and Docker BuildKit. The first build downloads and compiles dependencies. Subsequent builds reuse compiled dependencies and rebuild the changed Rust code. The caches live in local container build storage, outside the runtime image.
+
 ## HTTP API
 
 All responses carry `Cache-Control: no-store`. The service accepts JSON request bodies up to 4 KiB. CORS allows credentialed requests from the exact `FRONTEND_ORIGIN`, with GET and POST methods and the `Content-Type` and `Authorization` request headers. The frontend and broker should use same-site origins for refresh cookies.
