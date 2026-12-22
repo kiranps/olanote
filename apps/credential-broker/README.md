@@ -43,7 +43,6 @@ All responses carry `Cache-Control: no-store`. The service accepts JSON request 
 | `POST /auth/refresh` | Exchanges the refresh cookie for a new access credential. |
 | `POST /auth/logout` | Revokes the current refresh session and clears its cookie. |
 | `POST /storage/presign` | Authenticated request for a time-limited object upload or download URL. Requires the configured `Origin` header. |
-| `GET /storage/emulator/manifest` | Authenticated manifest download helper used with the emulator backend. |
 
 Authentication endpoints use the JSON payloads implemented in `src/auth.rs`. Storage presign requests use `method` (`GET` or `PUT`), `key`, and, for conditional manifest uploads, `expected_generation`. The broker restricts keys to the workspace manifest, snapshots, and changesets; uploads require the matching content type and generation condition. Use the returned URL and headers as provided.
 

@@ -142,10 +142,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .route("/auth/refresh", post(auth::refresh))
         .route("/auth/logout", post(auth::logout))
         .route("/storage/presign", post(storage::presign))
-        .route(
-            "/storage/emulator/manifest",
-            get(storage::emulator_manifest),
-        )
         .layer(axum::extract::DefaultBodyLimit::max(4096))
         .layer(middleware::from_fn(
             |request: axum::extract::Request, next: middleware::Next| async move {

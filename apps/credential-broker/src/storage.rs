@@ -2,8 +2,7 @@ use crate::{ApiError, ApiResult, Broker, internal, required};
 use axum::{
     Json,
     extract::State,
-    http::{HeaderMap, HeaderValue, StatusCode},
-    response::{IntoResponse, Response},
+    http::{HeaderMap, StatusCode},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
@@ -28,8 +27,6 @@ const ENCODE: &AsciiSet = &NON_ALPHANUMERIC
 const DEFAULT_URL_SECONDS: i64 = 30 * 60;
 const MAX_URL_SECONDS: i64 = 7 * 24 * 60 * 60;
 const BAD_REQUEST: ApiError = ApiError(StatusCode::BAD_REQUEST, "Invalid storage request");
-const NOT_FOUND: ApiError = ApiError(StatusCode::NOT_FOUND, "Storage object is missing");
-const UNAVAILABLE: ApiError = ApiError(StatusCode::BAD_GATEWAY, "Storage is unavailable");
 
 pub struct Storage {
     http: Client,
@@ -47,13 +44,6 @@ enum Backend {
         signer: String,
         token: Mutex<Option<(String, Instant)>>,
     },
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ObjectMetadata {
-    generation: String,
-    crc32c: String,
 }
 
 #[derive(Deserialize, PartialEq)]
@@ -133,13 +123,23 @@ impl Storage {
         }
         let backend = if let Ok(host) = env::var("GCS_EMULATOR_INTERNAL_URL") {
             let internal = Url::parse(&host)?;
-            let public = Url::parse(&required("GCS_EMULATOR_PUBLIC_URL")?)?;
-            for url in [&internal, &public] {
-                if !matches!(url.scheme(), "http" | "https")
-                    || url.origin().ascii_serialization() != url.as_str().trim_end_matches('/')
-                {
-                    return Err("Emulator URLs must be exact HTTP(S) origins".into());
-                }
+            let mut public = Url::parse(&required("GCS_EMULATOR_PUBLIC_URL")?)?;
+            if !matches!(internal.scheme(), "http" | "https")
+                || internal.origin().ascii_serialization() != internal.as_str().trim_end_matches('/')
+            {
+                return Err("Emulator internal URL must be an exact HTTP(S) origin".into());
+            }
+            if !matches!(public.scheme(), "http" | "https")
+                || public.host_str().is_none()
+                || !public.username().is_empty()
+                || public.password().is_some()
+                || public.query().is_some()
+                || public.fragment().is_some()
+            {
+                return Err("Emulator public URL must be an HTTP(S) base URL".into());
+            }
+            if !public.path().ends_with('/') {
+                public.set_path(&format!("{}/", public.path()));
             }
             Backend::Emulator { internal, public }
         } else {
@@ -186,26 +186,6 @@ impl Storage {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
         Err("Could not initialize the emulator bucket".into())
-    }
-
-    async fn emulator_metadata(&self, emulator: &Url, key: &str) -> ApiResult<ObjectMetadata> {
-        let origin = emulator.as_str().trim_end_matches('/');
-        let url = format!("{origin}/storage/v1/b/{}/o/{}", self.bucket, encode(key));
-        let response = self
-            .http
-            .get(url)
-            .query(&[("fields", "generation,crc32c")])
-            .send()
-            .await
-            .map_err(internal)?;
-        if response.status() == StatusCode::NOT_FOUND {
-            return Err(NOT_FOUND);
-        }
-        if !response.status().is_success() {
-            tracing::warn!(status = %response.status(), "storage metadata request failed");
-            return Err(UNAVAILABLE);
-        }
-        response.json().await.map_err(internal)
     }
 
     async fn access_token(&self, cache: &Mutex<Option<(String, Instant)>>) -> ApiResult<String> {
@@ -309,63 +289,6 @@ struct SigningRequest<'a> {
     now: OffsetDateTime,
 }
 
-// The emulator does not expose object metadata headers through browser CORS.
-// Read the metadata and the matching generation through the same-origin broker.
-pub async fn emulator_manifest(
-    State(broker): State<Arc<Broker>>,
-    headers: HeaderMap,
-) -> ApiResult<Response> {
-    let storage = &broker.storage;
-    let Backend::Emulator {
-        internal: emulator, ..
-    } = &storage.backend
-    else {
-        return Err(NOT_FOUND);
-    };
-    broker.auth.authorize(&headers)?;
-    let key = format!("{}/manifest.json", broker.namespace.object_prefix());
-    let metadata = storage.emulator_metadata(emulator, &key).await?;
-    let url = emulator
-        .join(&format!(
-            "/download/storage/v1/b/{}/o/{}",
-            storage.bucket,
-            encode(&key)
-        ))
-        .map_err(internal)?;
-    let download = storage
-        .http
-        .get(url)
-        .query(&[("generation", &metadata.generation)])
-        .send()
-        .await
-        .map_err(internal)?;
-    if matches!(
-        download.status(),
-        StatusCode::NOT_FOUND | StatusCode::PRECONDITION_FAILED
-    ) {
-        return Err(ApiError(
-            StatusCode::PRECONDITION_FAILED,
-            "Manifest changed during download",
-        ));
-    }
-    if !download.status().is_success() {
-        return Err(UNAVAILABLE);
-    }
-    let bytes = download.bytes().await.map_err(internal)?;
-    let mut response = bytes.into_response();
-    let headers = response.headers_mut();
-    headers.insert("content-type", HeaderValue::from_static("application/json"));
-    headers.insert(
-        "x-goog-generation",
-        HeaderValue::from_str(&metadata.generation).map_err(internal)?,
-    );
-    headers.insert(
-        "x-goog-hash",
-        HeaderValue::from_str(&format!("crc32c={}", metadata.crc32c)).map_err(internal)?,
-    );
-    Ok(response)
-}
-
 pub async fn presign(
     State(broker): State<Arc<Broker>>,
     headers: HeaderMap,
@@ -407,11 +330,9 @@ pub async fn presign(
     }
     let url = match &storage.backend {
         Backend::Emulator { public, .. } => {
-            if manifest && !put {
-                "/storage/emulator/manifest".to_owned()
-            } else if let Some(condition) = condition {
+            if let Some(condition) = condition {
                 let mut url = public
-                    .join(&format!("/{}/{}", storage.bucket, object_path(&key)))
+                    .join(&format!("{}/{}", storage.bucket, object_path(&key)))
                     .map_err(internal)?;
                 url.query_pairs_mut()
                     .append_pair("uploadType", "media")
@@ -421,7 +342,7 @@ pub async fn presign(
             } else {
                 public
                     .join(&format!(
-                        "/download/storage/v1/b/{}/o/{}",
+                        "download/storage/v1/b/{}/o/{}",
                         storage.bucket,
                         encode(&key)
                     ))

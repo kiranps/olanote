@@ -155,8 +155,6 @@ export class SyncHttpTransport implements SyncTransport {
 
   #storageFetch(ticket: Ticket, method: "GET" | "PUT", body?: BodyInit) {
     const headers = new Headers(ticket.headers);
-    if (method === "GET" && ticket.url === "/storage/emulator/manifest")
-      headers.set("Authorization", `Bearer ${this.#session?.accessToken}`);
     return this.#fetch(ticket.url, {
       method,
       headers,

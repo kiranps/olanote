@@ -13,7 +13,12 @@ export default defineConfig(({ mode }) => {
   };
   const proxy = {
     "^/auth/(login|refresh|logout)(?:\\?|$)": { target: broker },
-    "^/storage/(presign|emulator/manifest)(?:\\?|$)": { target: broker },
+    "^/storage/presign(?:\\?|$)": { target: broker },
+    "/gcs/": {
+      target: env.GCS_PROXY_TARGET ?? "http://localhost:4443",
+      changeOrigin: true,
+      rewrite: (path: string) => path.replace(/^\/gcs/, ""),
+    },
   };
   const server = { port: 3000, strictPort: true, headers, proxy };
 

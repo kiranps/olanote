@@ -99,8 +99,9 @@ origin, with GET and PUT and the `Content-Type`, `Cache-Control`, and
 `x-goog-if-generation-match` headers. Include `x-goog-generation` and
 `x-goog-hash` in the bucket CORS `responseHeader` list so browsers can read
 manifest metadata directly from the download and reuse the signed GET URL.
-Local emulator manifest downloads use an authenticated same-origin broker route
-because the emulator does not expose these headers through CORS.
+Local storage URLs use the same-origin `/gcs/` proxy in Vite, which forwards
+requests to `http://localhost:4443` (override with `GCS_PROXY_TARGET`).
+The browser reads generation and checksum headers directly from storage responses.
 Serve the Vite production build through a same-origin reverse proxy. For example, with Caddy, replace the hostname and filesystem path below with your deployment settings and set `CREDENTIAL_BROKER_URL` in the Caddy process environment if needed.
 
 ```caddyfile
@@ -110,7 +111,7 @@ notes.example.com {
         Cross-Origin-Embedder-Policy require-corp
         Cross-Origin-Resource-Policy same-origin
     }
-    @broker path /auth/login /auth/refresh /auth/logout /storage/presign /storage/emulator/manifest
+    @broker path /auth/login /auth/refresh /auth/logout /storage/presign
     handle @broker {
         reverse_proxy {$CREDENTIAL_BROKER_URL:localhost:8080}
     }
