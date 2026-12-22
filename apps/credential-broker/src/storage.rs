@@ -330,8 +330,13 @@ pub async fn presign(
     }
     let url = match &storage.backend {
         Backend::Emulator { public, .. } => {
+            let base = if let Ok(frontend) = env::var("GCS_EMULATOR_FRONTEND_URL") {
+                Url::parse(&frontend).map_err(internal)?
+            } else {
+                public.clone()
+            };
             if let Some(condition) = condition {
-                let mut url = public
+                let mut url = base
                     .join(&format!("{}/{}", storage.bucket, object_path(&key)))
                     .map_err(internal)?;
                 url.query_pairs_mut()
@@ -340,7 +345,7 @@ pub async fn presign(
                     .append_pair("ifGenerationMatch", condition);
                 url.to_string()
             } else {
-                public
+                base
                     .join(&format!(
                         "download/storage/v1/b/{}/o/{}",
                         storage.bucket,

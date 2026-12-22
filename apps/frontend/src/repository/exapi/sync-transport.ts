@@ -10,6 +10,10 @@ import type {
 import type { AuthSession } from "./auth";
 import { brokerUrl } from "./broker-url";
 
+const emulatorUrl =
+  import.meta.env.VITE_GCS_EMULATOR_URL ??
+  (import.meta.env.DEV ? "http://localhost:4443" : "");
+
 export type SyncSession = Pick<
   AuthSession,
   "storageNamespace" | "accessToken" | "expiresAt"
@@ -158,7 +162,14 @@ export class SyncHttpTransport implements SyncTransport {
 
   #storageFetch(ticket: Ticket, method: "GET" | "PUT", body?: BodyInit) {
     const headers = new Headers(ticket.headers);
-    return this.#fetch(ticket.url, {
+    const url =
+      ticket.url.startsWith("/") && emulatorUrl
+        ? new URL(
+            ticket.url.slice(1),
+            emulatorUrl.endsWith("/") ? emulatorUrl : `${emulatorUrl}/`,
+          ).href
+        : ticket.url;
+    return this.#fetch(url, {
       method,
       headers,
       body,

@@ -101,9 +101,10 @@ origin, with GET and PUT and the `Content-Type`, `Cache-Control`, and
 `x-goog-if-generation-match` headers. Include `x-goog-generation` and
 `x-goog-hash` in the bucket CORS `responseHeader` list so browsers can read
 manifest metadata directly from the download and reuse the signed GET URL.
-Local storage URLs use the same-origin `/gcs/` proxy in Vite, which forwards
-requests to `http://localhost:4443` (override with `GCS_PROXY_TARGET`).
-The browser reads generation and checksum headers directly from storage responses.
+The browser calls the local emulator directly at `http://localhost:4443`.
+Set `VITE_GCS_EMULATOR_URL` in the frontend environment if it runs at another
+origin. The browser calls the emulator directly, so CORS must allow the frontend
+origin and expose `x-goog-generation` and `x-goog-hash`.
 Serve the Vite production build and the credential broker on HTTPS origins
 within the same site (for example, `notes.example.com` and `broker.example.com`),
 so the strict SameSite refresh cookie can be sent on auth requests. Build with
