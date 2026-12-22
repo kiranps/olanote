@@ -5,7 +5,7 @@ start_frontend_dev:
 
 start_backend:
     podman-compose down --remove-orphans
-    podman-compose up --build --remove-orphans
+    podman-compose up -d --build --remove-orphans
 
 start:
     #!/usr/bin/env bash

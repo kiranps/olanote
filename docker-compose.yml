@@ -1,5 +1,6 @@
 services:
   credential-broker:
+    image: localhost/olanote-credential-broker:dev
     build: ./apps/credential-broker
     depends_on:
       - fake-gcs-server
