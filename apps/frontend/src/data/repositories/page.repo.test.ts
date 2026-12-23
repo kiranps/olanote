@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { SQLocalDrizzle } from "sqlocal/drizzle";
-import { migrate } from "../db";
+import { migrate } from "../db/helpers/migrate";
 import { PageRepository } from "./page.repo";
 
 const connections: SQLocalDrizzle[] = [];
