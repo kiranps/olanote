@@ -35,3 +35,7 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Local data
 /data/
+
+# Rust build output and native extension
+/apps/backend/target/
+/apps/backend/extensions/

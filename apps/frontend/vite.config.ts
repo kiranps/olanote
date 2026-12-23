@@ -9,7 +9,12 @@ const headers = {
   "Cross-Origin-Embedder-Policy": "require-corp",
   "Cross-Origin-Resource-Policy": "same-origin",
 };
-const server = { port: 3000, strictPort: true, headers };
+const server = {
+  port: 3000,
+  strictPort: true,
+  headers,
+  proxy: { "/sync": "http://127.0.0.1:3001" },
+};
 
 export default defineConfig({
   plugins: [vitePluginSQLocal({ coi: false }), react(), tailwindcss()],

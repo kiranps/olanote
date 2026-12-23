@@ -125,6 +125,21 @@ test("sync exchanges changes and commits checkpoints only after a successful app
       return new Response(null, { headers: { "X-Sync-Version": "2" } });
     });
     await syncRemote(client, endpoint);
+
+    // A checkpoint from a previous connection may exceed the durable version
+    // after applying a payload that contained no new changes.
+    await client.sql`UPDATE custom_sync_checkpoints SET push_version = 1000`;
+    mockExchange(async (request) => {
+      expect((await request.arrayBuffer()).byteLength).toBeGreaterThan(0);
+      return new Response(null, { headers: { "X-Sync-Version": "2" } });
+    });
+    await syncRemote(client, endpoint);
+    const [durable] = await client.sql<{ version: number }>`
+      SELECT COALESCE(MAX(db_version), 0) AS version FROM cloudsync_changes
+    `;
+    expect(await checkpoints()).toMatchObject([
+      { push_version: durable?.version },
+    ]);
   } finally {
     fetchMock.mockRestore();
     await client.destroy();

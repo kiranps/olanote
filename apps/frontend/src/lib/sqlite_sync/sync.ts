@@ -53,19 +53,22 @@ export async function syncRemote(
           push_version: number;
           pull_version: number;
         }>`SELECT push_version, pull_version FROM custom_sync_checkpoints WHERE endpoint = ${checkpointKey}`;
-        const pushed = checkpoint?.push_version ?? 0;
+        const previousPush = checkpoint?.push_version ?? 0;
         const pulled = checkpoint?.pull_version ?? 0;
         const [current] = await tx.sql<{ version: number }>`
-        SELECT cloudsync_db_version() AS version
+        SELECT COALESCE(MAX(db_version), 0) AS version FROM cloudsync_changes
       `;
         if (
           !current ||
           !Number.isSafeInteger(current.version) ||
-          current.version < pushed
+          current.version < 0
         ) {
           throw new Error("Invalid local sync version.");
         }
         const { version } = current;
+        // A no-op apply can advance the connection version without persisting a change.
+        // Recover checkpoints from older clients by safely replaying local changes.
+        const pushed = previousPush > version ? 0 : previousPush;
         const [result] = await tx.sql<{ payload: Uint8Array | null }>`
         SELECT cloudsync_payload_encode(
           tbl, pk, col_name, col_value,
@@ -102,6 +105,7 @@ export async function syncRemote(
 
     await client.transaction(async (tx) => {
       if (incoming.length > 0) {
+        await tx.sql`PRAGMA defer_foreign_keys = ON`;
         await tx.sql`SELECT cloudsync_payload_apply(${incoming})`;
       }
       await tx.sql`

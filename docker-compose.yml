@@ -16,3 +16,16 @@ services:
       - "127.0.0.1:4443:4443"
     volumes:
       - ${LOCAL_DATA_DIR:-./data}/gcs:/storage
+  gcs-init:
+    image: docker.io/curlimages/curl:8.12.1
+    depends_on:
+      - fake-gcs-server
+    environment:
+      GCS_BUCKET: ${GCS_BUCKET:-app-storage}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 1 http://fake-gcs-server:4443/storage/v1/b >/dev/null
+        if ! curl --silent --fail "http://fake-gcs-server:4443/storage/v1/b/$$GCS_BUCKET" >/dev/null; then
+          curl --silent --show-error --fail -X POST 'http://fake-gcs-server:4443/storage/v1/b?project=local' -H 'Content-Type: application/json' -d "{\"name\":\"$$GCS_BUCKET\"}" >/dev/null
+        fi

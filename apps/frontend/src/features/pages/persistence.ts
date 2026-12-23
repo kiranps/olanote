@@ -71,6 +71,18 @@ export class PageStorage {
     }
   }
 
+  async sync(endpoint: string): Promise<void> {
+    await this.flush();
+    const client = this.#client;
+    if (!client || this.#disposed)
+      throw new Error("Page storage is unavailable.");
+    await client.sync(endpoint);
+    const pages = await client.pages.list();
+    if (this.#disposed) throw new Error("Page storage was closed.");
+    this.#pages = pages;
+    this.#emit();
+  }
+
   flush(): Promise<void> {
     if (this.#disposed)
       return Promise.reject(new Error("Page storage was closed."));
