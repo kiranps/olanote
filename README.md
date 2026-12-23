@@ -98,6 +98,24 @@ sync. Connect a client such as Claude Code with:
 claude mcp add --transport http olanote http://127.0.0.1:3001/mcp
 ```
 
-Set `OLANOTE_PORT` to change the backend port. The service binds to
-`127.0.0.1` and does not authenticate MCP requests; add authentication before
-exposing it remotely.
+Set `OLANOTE_PORT` to change the backend port. The service defaults to
+`127.0.0.1` and accepts `OLANOTE_HOST` to change its bind address. It does not
+authenticate MCP requests. Add authentication before exposing it remotely.
+
+## Backend container
+
+From `apps/backend`, run:
+
+```bash
+just build
+just push
+just deploy <cloud-run-project>
+```
+
+The build targets Linux amd64 and downloads SQLite Sync 1.2.4. The image
+includes the extension and its OpenSSL dependencies and listens on port 3001.
+Images are tagged with the short Git commit ID. Set `OLANOTE_REGISTRY`,
+`OLANOTE_REGION`, or `OLANOTE_SERVICE` to override the Artifact Registry image
+path, Cloud Run region, or service name. The deployment updates an existing
+Cloud Run service with the pushed image. Configure its storage endpoint, bucket,
+credentials, and access controls before deployment.

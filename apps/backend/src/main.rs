@@ -7,7 +7,7 @@ use axum::{
     Router,
     body::Bytes,
     extract::{DefaultBodyLimit, Query, State},
-    http::{StatusCode, header},
+    http::{Method, StatusCode, header},
     response::{IntoResponse, Response},
     routing::post,
 };
@@ -18,11 +18,23 @@ use rmcp::transport::streamable_http_server::{
 use serde::Deserialize;
 use state::AppState;
 use std::sync::Arc;
+use tower_http::cors::{AllowHeaders, Any, CorsLayer};
 
 #[derive(Deserialize)]
 struct SyncQuery {
     username: String,
     since: i64,
+}
+
+fn cors_layer() -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods([Method::GET, Method::POST, Method::DELETE, Method::OPTIONS])
+        .allow_headers(AllowHeaders::mirror_request())
+        .expose_headers([
+            header::HeaderName::from_static("x-sync-version"),
+            header::HeaderName::from_static("mcp-session-id"),
+        ])
 }
 
 #[tokio::main]
@@ -44,12 +56,15 @@ async fn main() -> Result<()> {
         .route("/sync", post(sync))
         .route_service("/mcp", mcp_service)
         .layer(DefaultBodyLimit::max(32 * 1024 * 1024))
+        .layer(cors_layer())
         .with_state(state);
+    let host = std::env::var("OLANOTE_HOST").unwrap_or_else(|_| "127.0.0.1".into());
     let port: u16 = std::env::var("OLANOTE_PORT")
+        .or_else(|_| std::env::var("PORT"))
         .unwrap_or_else(|_| "3001".into())
         .parse()?;
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
-    println!("OlaNote backend listening on http://127.0.0.1:{port} (sync: /sync, mcp: /mcp)");
+    let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
+    println!("OlaNote backend listening on http://{host}:{port} (sync: /sync, mcp: /mcp)");
     axum::serve(listener, app).await?;
     Ok(())
 }
@@ -107,4 +122,55 @@ async fn exchange(state: &AppState, query: SyncQuery, body: Bytes) -> Result<(i6
         .upload_database(&query.username, &generation, file)
         .await?;
     Ok((version, payload))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn cors_allows_preflight_and_exposes_sync_headers() {
+        let app = Router::new()
+            .route("/sync", post(|| async { StatusCode::OK }))
+            .route("/mcp", post(|| async { StatusCode::OK }))
+            .layer(cors_layer());
+
+        for route in ["/sync", "/mcp"] {
+            let preflight = Request::builder()
+                .method(Method::OPTIONS)
+                .uri(route)
+                .header(header::ORIGIN, "https://example.test")
+                .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                .header(
+                    header::ACCESS_CONTROL_REQUEST_HEADERS,
+                    "content-type,authorization",
+                )
+                .body(Body::empty())
+                .unwrap();
+            let response = app.clone().oneshot(preflight).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+            assert_eq!(
+                response.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS],
+                "content-type,authorization"
+            );
+
+            let request = Request::builder()
+                .method(Method::POST)
+                .uri(route)
+                .header(header::ORIGIN, "https://example.test")
+                .body(Body::empty())
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+            let exposed = response.headers()[header::ACCESS_CONTROL_EXPOSE_HEADERS]
+                .to_str()
+                .unwrap();
+            assert!(exposed.contains("x-sync-version"));
+            assert!(exposed.contains("mcp-session-id"));
+        }
+    }
 }

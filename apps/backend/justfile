@@ -1,0 +1,20 @@
+set shell := ["bash", "-c"]
+
+registry := env_var_or_default("OLANOTE_REGISTRY", "asia-south1-docker.pkg.dev/kiranps-platform/selfhostzero/olanote")
+tag := `git rev-parse --short HEAD`
+image := registry + ":" + tag
+region := env_var_or_default("OLANOTE_REGION", "asia-south1")
+service := env_var_or_default("OLANOTE_SERVICE", "olanote")
+
+build:
+    cd ../.. && docker build --platform linux/amd64 -f apps/backend/Dockerfile -t "{{image}}" .
+
+push: build
+    docker push "{{image}}"
+
+deploy project:
+    gcloud run services update "{{service}}" \
+        --project="{{project}}" \
+        --region="{{region}}" \
+        --port=3001 \
+        --image="{{image}}"

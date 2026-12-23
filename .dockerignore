@@ -1,0 +1,11 @@
+.git
+.agents
+.aws
+.codex
+**/.env
+**/.env.*
+**/node_modules
+**/target
+**/dist
+data/
+apps/backend/extensions/
