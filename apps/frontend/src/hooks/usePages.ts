@@ -101,14 +101,9 @@ export function usePages({ initial, save }: UsePagesOptions) {
   }
 
   function deletePage(id: string) {
-    const page = pages.find((page) => page.id === id);
+    const page = pagesRef.current.find((page) => page.id === id);
     if (!page) return;
-    const removed = getPageSubtreeIds(pages, id);
-    const message =
-      removed.size > 1
-        ? `Delete “${page.title}” and its ${removed.size - 1} subpages permanently?`
-        : `Delete “${page.title}” permanently?`;
-    if (!window.confirm(message)) return;
+    const removed = getPageSubtreeIds(pagesRef.current, id);
     const remaining = pagesRef.current.filter((page) => !removed.has(page.id));
     updatePages(remaining);
     setExpandedItems((current) => current.filter((id) => !removed.has(id)));

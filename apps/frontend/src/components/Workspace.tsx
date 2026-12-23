@@ -1,7 +1,9 @@
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Page, PageChange } from "../features/pages/types";
+import { getPageSubtreeIds } from "../features/pages/page-tree";
 import { usePages } from "../hooks/usePages";
+import { DeletePageDialog } from "./DeletePageDialog";
 import { PageEditor } from "./PageEditor";
 import { PageNavigation } from "./PageNavigation";
 import { PageTitle } from "./PageTitle";
@@ -22,6 +24,10 @@ export function Workspace({
 }: WorkspaceProps) {
   const workspace = usePages({ initial, save });
   const activePage = workspace.activePage;
+  const [pendingDeleteId, setPendingDeleteId] = useState<string>();
+  const pendingDelete = pendingDeleteId
+    ? workspace.pages.find((page) => page.id === pendingDeleteId)
+    : undefined;
   const navigationProps = {
     pages: workspace.pages,
     activeId: workspace.activeId,
@@ -31,7 +37,10 @@ export function Workspace({
     onCreate: workspace.createPage,
     onRename: workspace.renamePage,
     onMove: workspace.movePage,
-    onDelete: workspace.deletePage,
+    onDelete: (id: string) => {
+      closeNavigation();
+      setPendingDeleteId(id);
+    },
   };
 
   const drawerRef = useRef<HTMLDialogElement>(null);
@@ -108,6 +117,19 @@ export function Workspace({
           </div>
         </div>
       </dialog>
+      {pendingDelete && (
+        <DeletePageDialog
+          title={pendingDelete.title}
+          subpageCount={
+            getPageSubtreeIds(workspace.pages, pendingDelete.id).size - 1
+          }
+          onCancel={() => setPendingDeleteId(undefined)}
+          onConfirm={() => {
+            workspace.deletePage(pendingDelete.id);
+            setPendingDeleteId(undefined);
+          }}
+        />
+      )}
       <main className="min-w-0">
         <WorkspaceBar
           path={workspace.path}

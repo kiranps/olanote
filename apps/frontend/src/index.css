@@ -624,6 +624,72 @@ button:focus-visible,
   color: var(--muted);
 }
 
+.confirm-dialog {
+  width: min(380px, calc(100vw - 32px));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+  color: var(--ink);
+  box-shadow: var(--surface-shadow);
+}
+
+.confirm-dialog::backdrop {
+  background: rgb(15 15 15 / 35%);
+}
+
+.confirm-content {
+  padding: 20px;
+}
+
+.confirm-content h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.confirm-content p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.confirm-cancel,
+.confirm-delete {
+  padding: 7px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.confirm-cancel {
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.confirm-cancel:hover {
+  background: var(--hover);
+}
+
+.confirm-delete {
+  background: var(--error);
+  color: white;
+}
+
+.confirm-delete:hover {
+  background: #982f2a;
+}
+
 .logout-overlay {
   position: fixed;
   z-index: 1000;
