@@ -62,6 +62,10 @@ export function usePageStorage() {
       if (!storage) throw new Error("Page storage is unavailable.");
       await storage.sync(endpoint);
     },
+    clear: async () => {
+      if (!storage) throw new Error("Page storage is unavailable.");
+      await storage.clear();
+    },
     retry: () => {
       if (storageState.state === "ready") storage?.retry();
       else void query.refetch();

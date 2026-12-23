@@ -13,8 +13,18 @@ export type DatabaseConnection = {
     "list" | "get" | "create" | "update" | "move" | "delete"
   >;
   sync(endpoint?: string): Promise<void>;
-  dispose(): void;
+  clear(): Promise<void>;
+  dispose(): Promise<void>;
 };
+
+export async function clearOpfsStorage(): Promise<void> {
+  const root = await navigator.storage.getDirectory();
+  const names: string[] = [];
+  for await (const name of root.keys()) names.push(name);
+  await Promise.all(
+    names.map((name) => root.removeEntry(name, { recursive: true })),
+  );
+}
 
 export function openDatabase(): DatabaseConnection {
   const client = createSQLiteSyncClient({
@@ -31,8 +41,18 @@ export function openDatabase(): DatabaseConnection {
     return initializeSync(client, "pages");
   });
   const repository = new PageRepository(client, db, ready);
+  const remote = createRemoteSync(client, ready);
+  let clearing: Promise<void> | undefined;
   return {
     pages: repository,
-    ...createRemoteSync(client, ready),
+    sync: remote.sync,
+    clear: () => {
+      clearing ??= remote
+        .dispose()
+        .catch(() => {})
+        .then(clearOpfsStorage);
+      return clearing;
+    },
+    dispose: () => remote.dispose(),
   };
 }

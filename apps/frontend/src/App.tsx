@@ -20,7 +20,7 @@ function AuthenticatedWorkspace({
   account: Account;
   onLogout: () => void;
 }) {
-  const { storageState, storageError, retry, save, flush, sync } =
+  const { storageState, storageError, retry, save, flush, sync, clear } =
     usePageStorage();
   const [loggingOut, setLoggingOut] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -67,8 +67,9 @@ function AuthenticatedWorkspace({
     try {
       await flush();
       if (storageState.state === "ready") await synchronize();
+      await clear();
     } catch (error) {
-      setError(`Could not finish synchronization. ${errorMessage(error)}`);
+      setError(`Could not log out. ${errorMessage(error)}`);
       setLoggingOut(false);
       return;
     }

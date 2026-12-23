@@ -1,4 +1,8 @@
-import { type DatabaseConnection, openDatabase } from "../../data/db";
+import {
+  type DatabaseConnection,
+  clearOpfsStorage,
+  openDatabase,
+} from "../../data/db";
 import { appendChange } from "./change-queue";
 import type { Page, PageChange } from "./types";
 
@@ -25,6 +29,7 @@ export class PageStorage {
   #failed = false;
   #disposed = false;
   #saveTimer?: number;
+  #closing?: Promise<void>;
 
   constructor(
     private readonly onState: (state: StorageState) => void,
@@ -64,8 +69,8 @@ export class PageStorage {
       return this.#snapshot();
     } catch (error) {
       if (this.#client === client) {
-        client.dispose();
         this.#client = undefined;
+        this.#closing = client.dispose().catch(() => {});
       }
       throw error;
     }
@@ -100,12 +105,23 @@ export class PageStorage {
     this.#dispatch();
   }
 
+  async clear(): Promise<void> {
+    const client = this.#client;
+    const previousClosing = this.#closing;
+    this.#client = undefined;
+    this.dispose();
+    await previousClosing;
+    if (client) await client.clear();
+    else await clearOpfsStorage();
+  }
+
   dispose() {
     this.#disposed = true;
     this.#settleFlush(new Error("Page storage was closed."));
     this.#clearSaveTimer();
-    this.#client?.dispose();
+    const client = this.#client;
     this.#client = undefined;
+    if (client) this.#closing = client.dispose().catch(() => {});
     window.removeEventListener("beforeunload", this.#warnAboutUnsavedChanges);
   }
 

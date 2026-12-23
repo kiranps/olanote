@@ -41,6 +41,7 @@ function fixture() {
   const requests: ReturnType<typeof deferred<Page[]>>[] = [];
   const result = snapshot("Original");
   let state: StorageState = { state: "loading" };
+  let cleared = false;
   const client: DatabaseConnection = {
     pages: {
       list: async () => result,
@@ -51,7 +52,10 @@ function fixture() {
       delete: async () => {},
     },
     sync: async () => {},
-    dispose: () => {},
+    clear: async () => {
+      cleared = true;
+    },
+    dispose: async () => {},
   };
   storage = new PageStorage(
     (next) => {
@@ -70,6 +74,9 @@ function fixture() {
     requests,
     get state() {
       return state;
+    },
+    get cleared() {
+      return cleared;
     },
   };
 }
@@ -144,6 +151,14 @@ test("flushes pending writes before resolving", async () => {
   f.requests[0]?.resolve(snapshot("First"));
   await flush;
   expect(flushed).toBe(true);
+});
+
+test("clears local storage and closes the client", async () => {
+  const f = fixture();
+  await storage.load();
+  await storage.clear();
+  expect(f.cleared).toBe(true);
+  await expect(storage.flush()).rejects.toThrow("Page storage was closed.");
 });
 
 test("coalesces delayed document edits and flushes the latest document", async () => {

@@ -6,6 +6,7 @@ export function createRemoteSync(
 ) {
   let syncing = Promise.resolve();
   let disposed = false;
+  let disposal: Promise<void> | undefined;
   return {
     sync: (endpoint?: string) => {
       if (disposed) return Promise.reject(new Error("Database was closed."));
@@ -16,12 +17,13 @@ export function createRemoteSync(
       return request;
     },
     dispose: () => {
+      if (disposal) return disposal;
       disposed = true;
-      void syncing
+      disposal = syncing
         .then(() => ready)
         .catch(() => {})
-        .then(() => client.destroy())
-        .catch(() => {});
+        .then(() => client.destroy());
+      return disposal;
     },
   };
 }
