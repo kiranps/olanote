@@ -1,14 +1,12 @@
 import { MantineProvider, type CSSVariablesResolver } from "@mantine/core";
 import "@mantine/core/styles.css";
-import { LoaderCircle, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { LoaderCircle } from "lucide-react";
+import { useState } from "react";
 import { AccountMenu } from "./components/AccountMenu";
 import { LoginPage } from "./components/LoginPage";
 import { StorageStartup } from "./components/StorageStartup";
-import { SyncControls } from "./components/SyncControls";
 import { Workspace } from "./components/Workspace";
 import type { Account } from "./features/auth/session";
-import type { AuthSession } from "./repository/exapi/auth";
 import { useAuth } from "./hooks/useAuth";
 import { useWorkspaceStorage } from "./hooks/useWorkspaceStorage";
 import "./index.css";
@@ -41,52 +39,20 @@ function errorMessage(error: unknown) {
 
 function AuthenticatedWorkspace({
   account,
-  syncSession,
   onLogout,
 }: {
   account: Account;
-  syncSession?: AuthSession;
-  onLogout: (message?: string) => Promise<void>;
+  onLogout: () => void;
 }) {
-  const {
-    storageState,
-    syncPending,
-    storageError,
-    retry,
-    save,
-    login,
-    retrySync,
-    dismissConflict,
-    flush,
-    syncBeforeLogout,
-  } = useWorkspaceStorage(account.storageNamespace, syncSession);
+  const { storageState, storageError, retry, save, flush } =
+    useWorkspaceStorage();
   const [loggingOut, setLoggingOut] = useState(false);
-  const [signInOpen, setSignInOpen] = useState(false);
-  const syncState =
-    storageState.state === "ready" ? storageState.sync.state : undefined;
-
-  useEffect(() => {
-    if (syncState === "signed-out") setSignInOpen(true);
-    else if (syncState === "synced" || syncState === "failed")
-      setSignInOpen(false);
-  }, [syncState]);
   const [error, setError] = useState<string>();
-  const [dismissedSyncError, setDismissedSyncError] = useState<string>();
-  const syncError =
-    storageState.state === "ready" &&
-    (storageState.sync.state === "failed" ||
-      storageState.sync.state === "signed-out")
-      ? storageState.sync.message ||
-        "Cloud sync is unavailable. Please sign in again."
-      : undefined;
   const saveError =
     storageState.state === "ready" && storageState.save === "failed"
-      ? "Local changes could not be saved. Select Sync to retry."
+      ? "Local changes could not be saved."
       : undefined;
-  const notice =
-    error ||
-    saveError ||
-    (syncError !== dismissedSyncError ? syncError : undefined);
+  const notice = error || saveError;
 
   async function logout() {
     if (loggingOut) return;
@@ -100,16 +66,7 @@ function AuthenticatedWorkspace({
       setLoggingOut(false);
       return;
     }
-
-    let message: string | undefined;
-    if (storageState.state === "ready") {
-      try {
-        await syncBeforeLogout();
-      } catch (error) {
-        message = `Logged out. Final sync failed. Local changes are saved on this device. ${errorMessage(error)}`;
-      }
-    }
-    await onLogout(message);
+    onLogout();
   }
 
   return (
@@ -118,54 +75,24 @@ function AuthenticatedWorkspace({
         {storageState.state === "ready" ? (
           <Workspace
             initial={storageState.workspace}
-            revision={storageState.revision}
-            syncControls={
-              <SyncControls
-                status={storageState.sync}
-                saveState={storageState.save}
-                pending={storageState.pending}
-                busy={syncPending}
-                conflicts={storageState.conflicts}
-                onSignIn={() => setSignInOpen(true)}
-                retry={() => {
-                  setDismissedSyncError(undefined);
-                  retrySync();
-                }}
-                dismiss={dismissConflict}
-              />
-            }
             accountControls={
               <AccountMenu
                 username={account.username}
                 disabled={loggingOut}
-                status={storageState.sync}
-                saveState={storageState.save}
-                signInOpen={signInOpen}
-                onSignInChange={setSignInOpen}
-                onLogin={(credentials) => {
-                  setDismissedSyncError(undefined);
-                  login(credentials);
-                }}
                 onLogout={() => void logout()}
               />
             }
             notice={
               notice ? (
                 <div className="workspace-notice" role="alert">
-                  <span>
-                    {error || saveError ? notice : `Working offline. ${notice}`}
-                  </span>
-                  {(!saveError || error) && (
+                  <span>{notice}</span>
+                  {saveError && (
                     <button
                       type="button"
-                      className="workspace-notice-dismiss"
-                      aria-label="Dismiss message"
-                      onClick={() => {
-                        setError(undefined);
-                        setDismissedSyncError(syncError);
-                      }}
+                      className="subpage-button"
+                      onClick={retry}
                     >
-                      <X size={16} aria-hidden="true" />
+                      Retry
                     </button>
                   )}
                 </div>
@@ -189,7 +116,7 @@ function AuthenticatedWorkspace({
             className="login-spinner"
             aria-hidden="true"
           />
-          <span>Saving changes and syncing…</span>
+          <span>Saving changes…</span>
         </div>
       )}
     </>
@@ -198,36 +125,19 @@ function AuthenticatedWorkspace({
 
 export function App() {
   const auth = useAuth();
-  const [logoutNotice, setLogoutNotice] = useState<string>();
   return (
     <MantineProvider
       forceColorScheme="light"
       cssVariablesResolver={themeVariables}
     >
-      {auth.loading ? (
-        <StorageStartup state="loading" />
-      ) : auth.account ? (
+      {auth.account ? (
         <AuthenticatedWorkspace
-          key={auth.account.storageNamespace}
+          key={auth.account.username}
           account={auth.account}
-          syncSession={auth.syncSession}
-          onLogout={async (message) => {
-            const remoteError = await auth.logout();
-            setLogoutNotice(
-              [message, remoteError].filter(Boolean).join(" ") || undefined,
-            );
-          }}
+          onLogout={auth.logout}
         />
       ) : (
-        <LoginPage
-          busy={auth.loggingIn}
-          error={auth.loginError}
-          notice={logoutNotice}
-          onLogin={(credentials) => {
-            setLogoutNotice(undefined);
-            auth.login(credentials);
-          }}
-        />
+        <LoginPage error={auth.loginError} onLogin={auth.login} />
       )}
     </MantineProvider>
   );

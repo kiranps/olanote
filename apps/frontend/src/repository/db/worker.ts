@@ -1,23 +1,17 @@
+import type { Database } from "@sqlite.org/sqlite-wasm";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { SQLocalProcessor } from "sqlocal";
-import {
-  SqliteSyncPlugin,
-  type SyncAuthorization,
-  type SyncCredentials,
-} from "../../lib/sqlite-sync";
-import { syncOptions } from "./config";
 import { OlaNoteDriver } from "./driver";
 import { migrateDatabase } from "./migrations";
 import {
-  syncErrorType,
-  syncMessageType,
-  syncResultType,
-  syncUpdateType,
-  type SyncRequest,
-  type SyncResponse,
+  databaseErrorType,
+  databaseMessageType,
+  databaseResultType,
+  type DatabaseRequest,
+  type DatabaseResponse,
 } from "./worker-protocol";
 
-let plugin: SqliteSyncPlugin | undefined;
+let database: Database | undefined;
 let initError: unknown;
 let resolveReady!: () => void;
 const ready = new Promise<void>((resolve) => {
@@ -33,14 +27,13 @@ driver.onInitError = (error) => {
   initError = error;
   resolveReady();
 };
-driver.onReady = (sqlite, db) => {
+driver.onReady = (_sqlite, db) => {
   try {
     db.exec(
       "PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL; PRAGMA trusted_schema = OFF",
     );
-    const sync = new SqliteSyncPlugin(sqlite, db, syncOptions);
-    migrateDatabase(sqlite, db, sync.store);
-    plugin = sync;
+    migrateDatabase(db);
+    database = db;
   } catch (error) {
     initError = error;
   } finally {
@@ -54,61 +47,34 @@ const scope = self as unknown as {
   postMessage(message: unknown, transfer?: Transferable[]): void;
 };
 
-function post(message: SyncResponse) {
+function post(message: DatabaseResponse) {
   scope.postMessage(message);
 }
 
-async function handleSync(request: SyncRequest) {
+async function handleDatabase(request: DatabaseRequest) {
   try {
     await ready;
     if (initError !== undefined) throw initError;
-    if (!plugin) throw new Error("Workspace storage is unavailable.");
-    const sync = plugin;
+    if (!database) throw new Error("Workspace storage is unavailable.");
     switch (request.action) {
       case "ready":
-      case "metadata":
-      case "status":
-        break;
-      case "bind":
-        sync.bind(request.payload as string);
-        break;
-      case "authorize":
-        sync.authorize(request.payload as SyncAuthorization);
-        break;
-      case "dismiss":
-        sync.dismiss(request.payload as number);
-        break;
-      case "run":
-        await sync.run(
-          (update) =>
-            post({
-              type: syncUpdateType,
-              requestId: request.id,
-              update,
-            }),
-          request.payload as SyncCredentials | undefined,
-        );
         break;
       case "write:begin":
-        sync.beginWrite();
+        database.exec("BEGIN");
         break;
       case "write:commit":
-        sync.commitWrite();
+        database.exec("COMMIT");
         break;
       case "write:abort":
-        sync.abortWrite(request.payload as string | undefined);
+        database.exec("ROLLBACK");
         break;
       default:
-        throw new Error(`Unknown sync action: ${request.action}`);
+        throw new Error(`Unknown database action: ${request.action}`);
     }
-    post({
-      type: syncResultType,
-      id: request.id,
-      sync: sync.metadata(),
-    });
+    post({ type: databaseResultType, id: request.id });
   } catch (error) {
     post({
-      type: syncErrorType,
+      type: databaseErrorType,
       id: request.id,
       message: error instanceof Error ? error.message : String(error),
     });
@@ -120,9 +86,9 @@ scope.onmessage = (event: MessageEvent) => {
   if (
     message &&
     typeof message === "object" &&
-    message.type === syncMessageType
+    message.type === databaseMessageType
   ) {
-    void handleSync(message as SyncRequest);
+    void handleDatabase(message as DatabaseRequest);
     return;
   }
   void processor.postMessage(event);

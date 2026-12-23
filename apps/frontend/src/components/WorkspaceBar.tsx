@@ -7,7 +7,6 @@ type WorkspaceBarProps = {
   path: Page[];
   activeId?: string;
   navigationOpen: boolean;
-  syncControls: ReactNode;
   accountControls: ReactNode;
   onSelect: (id: string) => void;
   onOpenNavigation: () => void;
@@ -17,7 +16,6 @@ export function WorkspaceBar({
   path,
   activeId,
   navigationOpen,
-  syncControls,
   accountControls,
   onSelect,
   onOpenNavigation,
@@ -34,7 +32,6 @@ export function WorkspaceBar({
         <Menu size={19} strokeWidth={1.75} aria-hidden="true" />
       </button>
       <Breadcrumbs path={path} activeId={activeId} onSelect={onSelect} />
-      {syncControls}
       {accountControls}
     </header>
   );

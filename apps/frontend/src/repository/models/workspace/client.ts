@@ -1,27 +1,24 @@
-import type { DatabaseResult } from "../../db/worker-protocol";
 import type {
   WorkspaceChange,
   WorkspaceData,
 } from "../../../features/workspace/types";
-import type { SyncClient } from "../../db/client";
+import type { DatabaseSession } from "../../db/client";
 import type { WorkspaceModel } from "./model";
 
 export class WorkspaceClient {
   constructor(
     private readonly model: WorkspaceModel,
-    private readonly sync: SyncClient,
+    private readonly database: DatabaseSession,
   ) {}
 
-  async load(): Promise<DatabaseResult<WorkspaceData>> {
-    await this.sync.ready();
-    const data = await this.sync.read(() => this.model.load());
-    return { data, sync: await this.sync.metadata() };
+  async load(): Promise<WorkspaceData> {
+    await this.database.ready();
+    return this.database.read(() => this.model.load());
   }
 
-  async save(change: WorkspaceChange): Promise<DatabaseResult<WorkspaceData>> {
-    await this.sync.ready();
-    const data = await this.model.save(change);
-    return { data, sync: await this.sync.metadata() };
+  async save(change: WorkspaceChange): Promise<WorkspaceData> {
+    await this.database.ready();
+    return this.database.write(() => this.model.save(change));
   }
 }
 

@@ -1,32 +1,23 @@
 import type { SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
 import { drizzle, SQLocalDrizzle } from "sqlocal/drizzle";
-import {
-  SyncConflictError,
-  type SyncAuthorization,
-  type SyncCredentials,
-  type SyncMetadata,
-  type SyncUpdate,
-} from "../../lib/sqlite-sync";
 import { WorkspaceClient } from "../models/workspace/client";
 import { WorkspaceModel } from "../models/workspace/model";
 import { databaseConfig } from "./config";
 import {
-  syncErrorType,
-  syncMessageType,
-  syncResultType,
-  syncUpdateType,
-  type DatabaseResult,
-  type SyncRequest,
-  type SyncResponse,
+  databaseErrorType,
+  databaseMessageType,
+  databaseResultType,
+  type DatabaseAction,
+  type DatabaseRequest,
+  type DatabaseResponse,
 } from "./worker-protocol";
 
 type Pending = {
-  resolve: (value: SyncMetadata) => void;
+  resolve: () => void;
   reject: (error: Error) => void;
-  onUpdate?: (update: SyncUpdate) => void;
 };
 
-export class SyncClient {
+export class DatabaseSession {
   #nextId = 0;
   #tail: Promise<void> = Promise.resolve();
   readonly #pending = new Map<number, Pending>();
@@ -38,20 +29,16 @@ export class SyncClient {
   }
 
   #onMessage = (event: MessageEvent<unknown>) => {
-    const message = event.data as SyncResponse | undefined;
+    const message = event.data as DatabaseResponse | undefined;
     if (!message || typeof message !== "object") return;
-    if (message.type === syncUpdateType) {
-      this.#pending.get(message.requestId)?.onUpdate?.(message.update);
-      return;
-    }
-    if (message.type === syncResultType) {
+    if (message.type === databaseResultType) {
       const pending = this.#pending.get(message.id);
       if (!pending) return;
       this.#pending.delete(message.id);
-      pending.resolve(message.sync);
+      pending.resolve();
       return;
     }
-    if (message.type === syncErrorType) {
+    if (message.type === databaseErrorType) {
       const pending = this.#pending.get(message.id);
       if (!pending) return;
       this.#pending.delete(message.id);
@@ -76,21 +63,16 @@ export class SyncClient {
     this.#pending.clear();
   }
 
-  #request(
-    action: string,
-    payload?: unknown,
-    onUpdate?: (update: SyncUpdate) => void,
-  ) {
+  #request(action: DatabaseAction) {
     const id = ++this.#nextId;
-    return new Promise<SyncMetadata>((resolve, reject) => {
-      this.#pending.set(id, { resolve, reject, onUpdate });
+    return new Promise<void>((resolve, reject) => {
+      this.#pending.set(id, { resolve, reject });
       try {
         this.worker.postMessage({
-          type: syncMessageType,
+          type: databaseMessageType,
           id,
           action,
-          payload,
-        } satisfies SyncRequest);
+        } satisfies DatabaseRequest);
       } catch (error) {
         this.#pending.delete(id);
         reject(error instanceof Error ? error : new Error(String(error)));
@@ -107,57 +89,15 @@ export class SyncClient {
     return result;
   }
 
-  async #result(
-    action: string,
-    payload?: unknown,
-  ): Promise<DatabaseResult<void>> {
-    const sync = await this.#request(action, payload);
-    return { data: undefined, sync };
-  }
-
   ready() {
     return this.#request("ready");
-  }
-
-  metadata() {
-    return this.#request("metadata");
-  }
-
-  status() {
-    return this.#result("status");
-  }
-
-  bind(namespace: string) {
-    return this.#result("bind", namespace);
-  }
-
-  authorize(session: SyncAuthorization) {
-    return this.#result("authorize", session);
-  }
-
-  dismiss(id: number) {
-    return this.#result("dismiss", id);
-  }
-
-  run(
-    credentials: SyncCredentials | undefined,
-    notify: (update: SyncUpdate) => void,
-  ): Promise<DatabaseResult<void>> {
-    return this.#exclusive(async () => {
-      const sync = await this.#request("run", credentials, notify);
-      return { data: undefined, sync };
-    });
   }
 
   read<T>(operation: () => Promise<T>) {
     return this.#exclusive(operation);
   }
 
-  write<T>(
-    operation: () => Promise<T>,
-    describeConflict: (error: SyncConflictError) => string = (error) =>
-      error.message,
-  ): Promise<T | undefined> {
+  write<T>(operation: () => Promise<T>): Promise<T> {
     return this.#exclusive(async () => {
       await this.#request("write:begin");
       try {
@@ -165,11 +105,7 @@ export class SyncClient {
         await this.#request("write:commit");
         return result;
       } catch (error) {
-        if (error instanceof SyncConflictError) {
-          await this.#request("write:abort", describeConflict(error));
-          return undefined;
-        }
-        await this.#request("write:abort");
+        await this.#request("write:abort").catch(() => {});
         throw error;
       }
     });
@@ -185,15 +121,14 @@ export class SyncClient {
 
 export type DatabaseConnection = {
   workspace: Pick<WorkspaceClient, "load" | "save">;
-  sync: Pick<SyncClient, "status" | "bind" | "authorize" | "run" | "dismiss">;
   dispose(): void;
 };
 
 export class DatabaseClient implements DatabaseConnection {
   readonly #worker: Worker;
   readonly #sqlocal: SQLocalDrizzle;
+  readonly #database: DatabaseSession;
   readonly workspace: WorkspaceClient;
-  readonly sync: SyncClient;
 
   constructor() {
     this.#worker = new Worker(new URL("./worker.ts", import.meta.url), {
@@ -203,17 +138,17 @@ export class DatabaseClient implements DatabaseConnection {
       databasePath: databaseConfig.path,
       processor: this.#worker,
     });
-    this.sync = new SyncClient(this.#worker);
+    this.#database = new DatabaseSession(this.#worker);
     const orm = drizzle(this.#sqlocal.driver) as SqliteRemoteDatabase;
     const model = new WorkspaceModel({
       orm,
-      write: this.sync.write.bind(this.sync),
+      write: this.#database.write.bind(this.#database),
     });
-    this.workspace = new WorkspaceClient(model, this.sync);
+    this.workspace = new WorkspaceClient(model, this.#database);
   }
 
   dispose() {
-    this.sync.dispose();
+    this.#database.dispose();
     void this.#sqlocal.destroy(true).catch(() => {});
   }
 }

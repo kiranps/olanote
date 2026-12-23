@@ -1,13 +1,10 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { SyncConflictError } from "../../../lib/sqlite-sync";
 import type {
   WorkspaceChange,
   WorkspaceData,
 } from "../../../features/workspace/types";
 import type { DatabaseContext } from "../../db/model";
 import { checkTreeAsync, pages } from "./schema";
-
-class FieldConflict extends SyncConflictError {}
 
 export class WorkspaceModel {
   readonly #orm: DatabaseContext["orm"];
@@ -77,7 +74,7 @@ export class WorkspaceModel {
       current === undefined ||
       (expected !== undefined && current !== expected)
     ) {
-      throw new FieldConflict(
+      throw new Error(
         JSON.stringify(
           { pageId: id, field, published: current, attempted: value },
           null,
@@ -111,29 +108,18 @@ export class WorkspaceModel {
     );
   }
 
-  async save(change: WorkspaceChange): Promise<WorkspaceData> {
-    const data = await this.context.write(
-      async () => {
-        await this.#apply(change);
-        return this.read();
-      },
-      (error) =>
-        error instanceof FieldConflict
-          ? error.message
-          : JSON.stringify(
-              { reason: error.message, attempted: change },
-              null,
-              2,
-            ),
-    );
-    return data ?? this.read();
+  save(change: WorkspaceChange): Promise<WorkspaceData> {
+    return this.context.write(async () => {
+      await this.#apply(change);
+      return this.read();
+    });
   }
 
   async #apply(change: WorkspaceChange) {
     switch (change.type) {
       case "create":
         if (!(await this.#pageExists(change.page.parentId))) {
-          throw new SyncConflictError("The parent page was removed.");
+          throw new Error("The parent page was removed.");
         }
         await this.#orm
           .insert(pages)
@@ -173,7 +159,7 @@ export class WorkspaceModel {
           !(await this.#pageExists(change.id)) ||
           !(await this.#pageExists(change.parentId))
         ) {
-          throw new SyncConflictError("A page in the move was removed.");
+          throw new Error("A page in the move was removed.");
         }
         await this.#orm
           .update(pages)

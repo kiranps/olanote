@@ -1,12 +1,7 @@
-import type { Database, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
-import type { SyncStore } from "../../lib/sqlite-sync";
+import type { Database } from "@sqlite.org/sqlite-wasm";
 import { databaseConfig, seedDatabase } from "./config";
 
-export function migrateDatabase(
-  sqlite: Sqlite3Static,
-  db: Database,
-  store: SyncStore,
-) {
+export function migrateDatabase(db: Database) {
   const version = Number(db.selectValue("PRAGMA user_version"));
   if (version === databaseConfig.schemaVersion) return;
   if (
@@ -42,21 +37,6 @@ export function migrateDatabase(
       }
       if (previous !== databaseConfig.schemaVersion) {
         throw new Error(`No migration path from database version ${version}.`);
-      }
-
-      // Legacy databases predate the sync outbox. Import their existing data
-      // as changes relative to the same baseline used by a new replica.
-      if (version < 3) {
-        const baseline = new sqlite.oo1.DB(":memory:");
-        try {
-          seedDatabase(baseline);
-          const bytes = store.capture(() => {
-            for (const model of databaseConfig.models) model.copy(db, baseline);
-          }, baseline);
-          store.enqueue(bytes);
-        } finally {
-          baseline.close();
-        }
       }
     }
     db.exec(`PRAGMA user_version = ${databaseConfig.schemaVersion}`);

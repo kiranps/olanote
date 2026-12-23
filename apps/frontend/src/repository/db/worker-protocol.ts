@@ -1,35 +1,25 @@
-import type { SyncMetadata, SyncUpdate } from "../../lib/sqlite-sync";
+export const databaseMessageType = "olanote-db";
+export const databaseResultType = "olanote-db-result";
+export const databaseErrorType = "olanote-db-error";
 
-export type DatabaseResult<T> = { data: T; sync: SyncMetadata };
+export type DatabaseAction =
+  "ready" | "write:begin" | "write:commit" | "write:abort";
 
-export const syncMessageType = "olanote-sync";
-export const syncResultType = "olanote-sync-result";
-export const syncErrorType = "olanote-sync-error";
-export const syncUpdateType = "olanote-sync-update";
-
-export type SyncRequest = {
-  type: typeof syncMessageType;
+export type DatabaseRequest = {
+  type: typeof databaseMessageType;
   id: number;
-  action: string;
-  payload?: unknown;
+  action: DatabaseAction;
 };
 
-export type SyncResult = {
-  type: typeof syncResultType;
+export type DatabaseResultMessage = {
+  type: typeof databaseResultType;
   id: number;
-  sync: SyncMetadata;
 };
 
-export type SyncError = {
-  type: typeof syncErrorType;
+export type DatabaseErrorMessage = {
+  type: typeof databaseErrorType;
   id: number;
   message: string;
 };
 
-export type SyncUpdateMessage = {
-  type: typeof syncUpdateType;
-  requestId: number;
-  update: SyncUpdate;
-};
-
-export type SyncResponse = SyncResult | SyncError | SyncUpdateMessage;
+export type DatabaseResponse = DatabaseResultMessage | DatabaseErrorMessage;

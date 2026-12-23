@@ -1,17 +1,17 @@
-import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
-import type { SyncCredentials } from "../lib/sqlite-sync";
+import type { Credentials } from "../features/auth/session";
 import { AppBrand } from "./AppBrand";
 
 type LoginPageProps = {
-  busy: boolean;
   error?: string;
   notice?: string;
-  onLogin: (credentials: SyncCredentials) => void;
+  onLogin: (credentials: Credentials, remember: boolean) => void;
 };
 
-export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
+export function LoginPage({ error, notice, onLogin }: LoginPageProps) {
   const [visible, setVisible] = useState(false);
+  const [remember, setRemember] = useState(false);
 
   return (
     <main className="login-page">
@@ -22,10 +22,13 @@ export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
           onSubmit={(event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
-            onLogin({
-              username: String(data.get("username")),
-              password: String(data.get("password")),
-            });
+            onLogin(
+              {
+                username: String(data.get("username")),
+                password: String(data.get("password")),
+              },
+              remember,
+            );
           }}
         >
           {notice && (
@@ -34,7 +37,7 @@ export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
             </p>
           )}
           {error && (
-            <p className="sync-error" role="alert">
+            <p className="login-error" role="alert">
               {error}
             </p>
           )}
@@ -46,7 +49,6 @@ export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
             placeholder="Username"
             aria-label="Username"
             required
-            disabled={busy}
           />
           <div className="login-password">
             <input
@@ -58,7 +60,6 @@ export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
               placeholder="Password"
               aria-label="Password"
               required
-              disabled={busy}
             />
             <button
               type="button"
@@ -66,7 +67,6 @@ export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
               aria-label={visible ? "Hide password" : "Show password"}
               aria-pressed={visible}
               onClick={() => setVisible(!visible)}
-              disabled={busy}
             >
               {visible ? (
                 <EyeOff size={18} aria-hidden="true" />
@@ -75,15 +75,17 @@ export function LoginPage({ busy, error, notice, onLogin }: LoginPageProps) {
               )}
             </button>
           </div>
-          <button type="submit" className="login-submit" disabled={busy}>
-            {busy && (
-              <LoaderCircle
-                size={17}
-                className="login-spinner"
-                aria-hidden="true"
-              />
-            )}
-            {busy ? "Signing in…" : "Sign in"}
+          <label className="login-remember">
+            <input
+              type="checkbox"
+              name="remember"
+              checked={remember}
+              onChange={(event) => setRemember(event.currentTarget.checked)}
+            />
+            <span>Remember me</span>
+          </label>
+          <button type="submit" className="login-submit">
+            Sign in
           </button>
         </form>
       </div>

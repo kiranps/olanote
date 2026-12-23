@@ -10,7 +10,6 @@ import {
 } from "drizzle-orm/sqlite-core";
 import type { PageDocument } from "../../../editor-schema";
 import { initialPages } from "../../../features/workspace/types";
-import { SyncConflictError } from "../../../lib/sqlite-sync";
 
 export const pages = sqliteTable(
   "pages",
@@ -61,19 +60,6 @@ export function seedWorkspaceSchema(db: Database) {
   seedPages(db);
 }
 
-export function copyPages(from: Database, to: Database) {
-  const rows = from.selectObjects(
-    "SELECT id, parent_id, title, document, sort_order FROM pages ORDER BY sort_order, id",
-  );
-  to.exec("DELETE FROM pages");
-  for (const row of rows) {
-    to.exec({
-      sql: "INSERT INTO pages (id, parent_id, title, document, sort_order) VALUES (?, ?, ?, ?, ?)",
-      bind: [row.id, row.parent_id, row.title, row.document, row.sort_order],
-    });
-  }
-}
-
 const foreignKeyCheck = "PRAGMA foreign_key_check";
 const ancestorCycleCheck = `
   WITH RECURSIVE ancestors(id, parent) AS (
@@ -90,7 +76,7 @@ export function checkTree(db: Database) {
   const invalidForeignKey = db.selectValue(foreignKeyCheck);
   const ancestorCycle = db.selectValue(ancestorCycleCheck);
   if (invalidForeignKey !== undefined || ancestorCycle !== undefined) {
-    throw new SyncConflictError("The change would leave an invalid page tree.");
+    throw new Error("The change would leave an invalid page tree.");
   }
 }
 
@@ -107,7 +93,7 @@ export async function checkTreeAsync(orm: SqliteRemoteDatabase) {
     SELECT 1 FROM ancestors WHERE id = parent LIMIT 1
   `);
   if (hasRow(invalidForeignKey) || hasRow(ancestorCycle)) {
-    throw new SyncConflictError("The change would leave an invalid page tree.");
+    throw new Error("The change would leave an invalid page tree.");
   }
 }
 

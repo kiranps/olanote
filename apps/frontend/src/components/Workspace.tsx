@@ -12,8 +12,6 @@ import { WorkspaceBar } from "./WorkspaceBar";
 
 type WorkspaceProps = {
   initial: WorkspaceData;
-  revision: number;
-  syncControls: ReactNode;
   accountControls: ReactNode;
   notice?: ReactNode;
   save: (change: WorkspaceChange) => void;
@@ -21,13 +19,11 @@ type WorkspaceProps = {
 
 export function Workspace({
   initial,
-  revision,
-  syncControls,
   accountControls,
   notice,
   save,
 }: WorkspaceProps) {
-  const workspace = useWorkspace({ initial, revision, save });
+  const workspace = useWorkspace({ initial, save });
   const activePage = workspace.activePage;
   const navigationProps = {
     pages: workspace.pages,
@@ -66,7 +62,6 @@ export function Workspace({
           path={workspace.path}
           activeId={workspace.activeId}
           navigationOpen={workspace.drawerOpen}
-          syncControls={syncControls}
           accountControls={accountControls}
           onSelect={workspace.selectPage}
           onOpenNavigation={workspace.openDrawer}
@@ -86,7 +81,7 @@ export function Workspace({
                 />
               </h1>
               <PageEditor
-                key={`${workspace.activeId}:${workspace.editorRevision}`}
+                key={workspace.activeId}
                 initialContent={workspace.documents[activePage.id]}
                 onChange={(document) =>
                   workspace.editPage(activePage.id, document)

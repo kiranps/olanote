@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { DatabaseConnection } from "../../repository/db/client";
-import type { DatabaseResult } from "../../repository/db/worker-protocol";
 import { WorkspaceStorage, type StorageState } from "./persistence";
 import type { WorkspaceChange, WorkspaceData } from "./types";
 
@@ -21,11 +20,8 @@ afterEach(() => {
   else Reflect.deleteProperty(globalThis, "window");
 });
 
-function snapshot(title: string, version = 0): DatabaseResult<WorkspaceData> {
-  return {
-    data: { pages: [{ id: "page", parentId: null, title }], documents: {} },
-    sync: { version, pending: false, conflicts: [] },
-  };
+function snapshot(title: string): WorkspaceData {
+  return { pages: [{ id: "page", parentId: null, title }], documents: {} };
 }
 
 function deferred<T>() {
@@ -42,31 +38,18 @@ const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 function fixture() {
   const writes: WorkspaceChange[] = [];
-  const requests: ReturnType<typeof deferred<DatabaseResult<WorkspaceData>>>[] =
-    [];
-  let result = snapshot("Original");
+  const requests: ReturnType<typeof deferred<WorkspaceData>>[] = [];
+  const result = snapshot("Original");
   let state: StorageState = { state: "loading" };
   const client: DatabaseConnection = {
     workspace: {
       load: async () => result,
       save: (change) => {
         writes.push(change);
-        const request = deferred<DatabaseResult<WorkspaceData>>();
+        const request = deferred<WorkspaceData>();
         requests.push(request);
         return request.promise;
       },
-    },
-    sync: {
-      bind: async () => ({ data: undefined, sync: result.sync }),
-      authorize: async () => ({ data: undefined, sync: result.sync }),
-      status: async () => ({ data: undefined, sync: result.sync }),
-      run: async (_credentials, notify) => {
-        notify({ ...result.sync, status: { state: "syncing" } });
-        result = snapshot("Remote", 1);
-        notify({ ...result.sync, status: { state: "synced" } });
-        return { data: undefined, sync: result.sync };
-      },
-      dismiss: async () => ({ data: undefined, sync: result.sync }),
     },
     dispose: () => {},
   };
@@ -93,33 +76,26 @@ const rename = (previous: string, title: string): WorkspaceChange => ({
   title,
 });
 
-test("persists changes in order and reconciles remote data after the queue drains", async () => {
+test("persists changes in order and updates the workspace after the queue drains", async () => {
   const f = fixture();
   await storage.load();
   storage.save(rename("Original", "First"));
   storage.save(rename("First", "Second"));
   expect(f.writes).toEqual([rename("Original", "First")]);
+  expect(f.state).toMatchObject({ state: "ready", save: "saving" });
 
-  await storage.retrySync();
-  expect(f.state).toMatchObject({
-    state: "ready",
-    revision: 0,
-    save: "saving",
-  });
-
-  f.requests[0]?.resolve(snapshot("First", 1));
+  f.requests[0]?.resolve(snapshot("First"));
   await tick();
   expect(f.writes).toEqual([
     rename("Original", "First"),
     rename("First", "Second"),
   ]);
-  f.requests[1]?.resolve(snapshot("Second", 1));
+  f.requests[1]?.resolve(snapshot("Second"));
   await tick();
   expect(f.state).toMatchObject({
     state: "ready",
-    revision: 1,
     save: "saved",
-    workspace: snapshot("Second", 1).data,
+    workspace: snapshot("Second"),
   });
 });
 
@@ -148,4 +124,19 @@ test("retains the failed write and retries it before newer changes", async () =>
   f.requests[2]?.resolve(snapshot("Second"));
   await tick();
   expect(f.state).toMatchObject({ state: "ready", save: "saved" });
+});
+
+test("flushes pending writes before resolving", async () => {
+  const f = fixture();
+  await storage.load();
+  storage.save(rename("Original", "First"));
+  let flushed = false;
+  const flush = storage.flush().then(() => {
+    flushed = true;
+  });
+  await tick();
+  expect(flushed).toBe(false);
+  f.requests[0]?.resolve(snapshot("First"));
+  await flush;
+  expect(flushed).toBe(true);
 });
