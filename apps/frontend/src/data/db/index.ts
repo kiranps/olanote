@@ -12,8 +12,15 @@ export type DatabaseConnection = {
 };
 
 export function openDatabase(): DatabaseConnection {
-  const cient = new SQLocalDrizzle({
+  const processor = new Worker(
+    new URL("./helpers/sqlite_sync_worker.ts", import.meta.url),
+    {
+      type: "module",
+    },
+  );
+  const client = new SQLocalDrizzle({
     databasePath: "/olanote.sqlite3",
+    processor,
     onInit: (sql) => [sql`PRAGMA foreign_keys = ON`],
   });
   const db = drizzle(client.driver, client.batchDriver);
@@ -22,7 +29,10 @@ export function openDatabase(): DatabaseConnection {
     query: "?raw",
     import: "default",
   });
-  const ready = migrate(client, db, migrations);
+  const ready = migrate(client, db, migrations).then(async () => {
+    // Flag 2 allows existing NOT NULL columns without defaults.
+    await client.sql`SELECT cloudsync_init('pages', 'cls', 2)`;
+  });
   const repository = new PageRepository(client, db, ready);
   return {
     pages: repository,
