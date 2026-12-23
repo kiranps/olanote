@@ -5,7 +5,7 @@ import type {
   WorkspaceData,
 } from "../../../features/workspace/types";
 import type { DatabaseContext } from "../../db/model";
-import { checkTree, pages } from "./schema";
+import { checkTreeAsync, pages } from "./schema";
 
 class FieldConflict extends SyncConflictError {}
 
@@ -16,9 +16,13 @@ export class WorkspaceModel {
     this.#orm = context.orm;
   }
 
-  read(): WorkspaceData {
+  load() {
+    return this.read();
+  }
+
+  async read(): Promise<WorkspaceData> {
     const workspace: WorkspaceData = { pages: [], documents: {} };
-    const rows = this.#orm
+    const rows = await this.#orm
       .select({
         id: pages.id,
         parentId: pages.parentId,
@@ -45,7 +49,7 @@ export class WorkspaceModel {
     return workspace;
   }
 
-  #updateField(
+  async #updateField(
     id: string,
     field: "title" | "document",
     value: string,
@@ -53,13 +57,15 @@ export class WorkspaceModel {
   ) {
     let current: string | undefined;
     if (field === "title") {
-      current = this.#orm
-        .select({ value: pages.title })
-        .from(pages)
-        .where(eq(pages.id, id))
-        .get()?.value;
+      current = (
+        await this.#orm
+          .select({ value: pages.title })
+          .from(pages)
+          .where(eq(pages.id, id))
+          .get()
+      )?.value;
     } else {
-      const row = this.#orm
+      const row = await this.#orm
         .select({ value: pages.document })
         .from(pages)
         .where(eq(pages.id, id))
@@ -80,13 +86,13 @@ export class WorkspaceModel {
       );
     }
     if (field === "title") {
-      this.#orm
+      await this.#orm
         .update(pages)
         .set({ title: value })
         .where(eq(pages.id, id))
         .run();
     } else {
-      this.#orm
+      await this.#orm
         .update(pages)
         .set({ document: JSON.parse(value) })
         .where(eq(pages.id, id))
@@ -94,20 +100,23 @@ export class WorkspaceModel {
     }
   }
 
-  #pageExists(id: string | null) {
+  async #pageExists(id: string | null) {
     if (id === null) return true;
     return (
-      this.#orm
+      (await this.#orm
         .select({ id: pages.id })
         .from(pages)
         .where(eq(pages.id, id))
-        .get() !== undefined
+        .get()) !== undefined
     );
   }
 
-  save(change: WorkspaceChange): WorkspaceData {
-    this.context.write(
-      () => this.#apply(change),
+  async save(change: WorkspaceChange): Promise<WorkspaceData> {
+    const data = await this.context.write(
+      async () => {
+        await this.#apply(change);
+        return this.read();
+      },
       (error) =>
         error instanceof FieldConflict
           ? error.message
@@ -117,16 +126,16 @@ export class WorkspaceModel {
               2,
             ),
     );
-    return this.read();
+    return data ?? this.read();
   }
 
-  #apply(change: WorkspaceChange) {
+  async #apply(change: WorkspaceChange) {
     switch (change.type) {
       case "create":
-        if (!this.#pageExists(change.page.parentId)) {
+        if (!(await this.#pageExists(change.page.parentId))) {
           throw new SyncConflictError("The parent page was removed.");
         }
-        this.#orm
+        await this.#orm
           .insert(pages)
           .values({
             id: change.page.id,
@@ -139,7 +148,7 @@ export class WorkspaceModel {
           .run();
         break;
       case "delete": {
-        const subtree = this.#orm.all<{ id: string }>(sql`
+        const subtree = await this.#orm.values<[string]>(sql`
           WITH RECURSIVE subtree(id) AS (
             SELECT id FROM pages WHERE id = ${change.id}
             UNION ALL
@@ -147,12 +156,12 @@ export class WorkspaceModel {
           ) SELECT id FROM subtree
         `);
         if (subtree.length > 0) {
-          this.#orm
+          await this.#orm
             .delete(pages)
             .where(
               inArray(
                 pages.id,
-                subtree.map(({ id }) => id),
+                subtree.map(([id]) => id),
               ),
             )
             .run();
@@ -161,12 +170,12 @@ export class WorkspaceModel {
       }
       case "move":
         if (
-          !this.#pageExists(change.id) ||
-          !this.#pageExists(change.parentId)
+          !(await this.#pageExists(change.id)) ||
+          !(await this.#pageExists(change.parentId))
         ) {
           throw new SyncConflictError("A page in the move was removed.");
         }
-        this.#orm
+        await this.#orm
           .update(pages)
           .set({ parentId: change.parentId })
           .where(eq(pages.id, change.id))
@@ -176,19 +185,24 @@ export class WorkspaceModel {
             change.parentId === null
               ? isNull(pages.parentId)
               : eq(pages.parentId, change.parentId);
-          this.#orm
+          await this.#orm
             .update(pages)
             .set({ sortOrder: index + 1 })
             .where(and(eq(pages.id, id), parentMatch))
             .run();
         }
-        checkTree(this.context.db);
+        await checkTreeAsync(this.#orm);
         break;
       case "rename":
-        this.#updateField(change.id, "title", change.title, change.previous);
+        await this.#updateField(
+          change.id,
+          "title",
+          change.title,
+          change.previous,
+        );
         break;
       case "edit":
-        this.#updateField(
+        await this.#updateField(
           change.id,
           "document",
           JSON.stringify(change.document),

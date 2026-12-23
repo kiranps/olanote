@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import vitePluginSQLocal from "sqlocal/vite";
 import { defineConfig, loadEnv } from "vite";
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -17,6 +18,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      vitePluginSQLocal({ coi: false }),
       react(),
       tailwindcss(),
       {

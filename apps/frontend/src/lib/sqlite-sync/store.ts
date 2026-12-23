@@ -1,6 +1,10 @@
 import type { SyncBatch, SyncCandidate, SyncConflict } from "./types";
 import type { Database, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
-import { SqliteChanges, SyncConflictError } from "./changeset";
+import {
+  SqliteChanges,
+  SyncConflictError,
+  type ChangeSession,
+} from "./changeset";
 
 export type SyncStoreOptions = {
   schemaVersion: number;
@@ -74,6 +78,18 @@ export class SyncStore {
 
   capture(write: () => void, db = this.db) {
     return this.#changes.capture(db, write, this.#trackedTables(db));
+  }
+
+  beginCapture() {
+    return this.#changes.startCapture(this.db, this.#trackedTables(this.db));
+  }
+
+  endCapture(session: ChangeSession) {
+    return this.#changes.endCapture(session);
+  }
+
+  cancelCapture(session: ChangeSession) {
+    this.#changes.cancelCapture(session);
   }
 
   #trackedTables(db: Database) {

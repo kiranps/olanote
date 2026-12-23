@@ -6,6 +6,8 @@ import type {
 
 export class SyncConflictError extends Error {}
 
+export type ChangeSession = { pointer: WasmPointer };
+
 export class SqliteChanges {
   constructor(readonly sqlite: Sqlite3Static) {}
 
@@ -42,27 +44,51 @@ export class SqliteChanges {
     }
   }
 
-  capture(db: Database, write: () => void, tables?: string[]) {
+  startCapture(db: Database, tables?: string[]): ChangeSession {
     const { capi, wasm } = this.sqlite;
     return wasm.scopedAllocCall(() => {
       const slot = wasm.scopedAllocPtr(1) as unknown as WasmPointer;
       this.#check(capi.sqlite3session_create(db, "main", slot));
-      const session = wasm.peekPtr(slot);
+      const pointer = wasm.peekPtr(slot);
       try {
         if (tables) {
           for (const table of tables)
-            this.#check(capi.sqlite3session_attach(session, table));
+            this.#check(capi.sqlite3session_attach(pointer, table));
         } else {
-          this.#check(capi.sqlite3session_attach(session, null));
+          this.#check(capi.sqlite3session_attach(pointer, null));
         }
-        write();
-        return this.#output((size, output) =>
-          capi.sqlite3session_changeset(session, size, output),
-        );
-      } finally {
-        capi.sqlite3session_delete(session);
+        return { pointer };
+      } catch (error) {
+        capi.sqlite3session_delete(pointer);
+        throw error;
       }
     });
+  }
+
+  endCapture(session: ChangeSession) {
+    const { capi } = this.sqlite;
+    try {
+      return this.#output((size, output) =>
+        capi.sqlite3session_changeset(session.pointer, size, output),
+      );
+    } finally {
+      capi.sqlite3session_delete(session.pointer);
+    }
+  }
+
+  cancelCapture(session: ChangeSession) {
+    this.sqlite.capi.sqlite3session_delete(session.pointer);
+  }
+
+  capture(db: Database, write: () => void, tables?: string[]) {
+    const session = this.startCapture(db, tables);
+    try {
+      write();
+    } catch (error) {
+      this.cancelCapture(session);
+      throw error;
+    }
+    return this.endCapture(session);
   }
 
   invert(bytes: Uint8Array) {

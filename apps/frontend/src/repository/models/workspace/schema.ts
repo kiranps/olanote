@@ -1,8 +1,6 @@
 import type { Database } from "@sqlite.org/sqlite-wasm";
-import { asc, sql } from "drizzle-orm";
-import { SyncConflictError } from "../../../lib/sqlite-sync";
-import { drizzleSqlite } from "../../db/drizzle";
-import { initialPages } from "../../../features/workspace/types";
+import { sql } from "drizzle-orm";
+import type { SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
 import {
   type AnySQLiteColumn,
   check,
@@ -11,6 +9,8 @@ import {
   text,
 } from "drizzle-orm/sqlite-core";
 import type { PageDocument } from "../../../editor-schema";
+import { initialPages } from "../../../features/workspace/types";
+import { SyncConflictError } from "../../../lib/sqlite-sync";
 
 export const pages = sqliteTable(
   "pages",
@@ -42,18 +42,18 @@ const pagesSchema = `
 `;
 
 function seedPages(db: Database) {
-  drizzleSqlite(db)
-    .insert(pages)
-    .values(
-      initialPages.map((page, index) => ({
-        id: page.id,
-        parentId: page.parentId,
-        title: page.title,
-        document: page.document,
-        sortOrder: index + 1,
-      })),
-    )
-    .run();
+  for (const [index, page] of initialPages.entries()) {
+    db.exec({
+      sql: "INSERT INTO pages (id, parent_id, title, document, sort_order) VALUES (?, ?, ?, ?, ?)",
+      bind: [
+        page.id,
+        page.parentId,
+        page.title,
+        JSON.stringify(page.document),
+        index + 1,
+      ],
+    });
+  }
 }
 
 export function seedWorkspaceSchema(db: Database) {
@@ -62,27 +62,41 @@ export function seedWorkspaceSchema(db: Database) {
 }
 
 export function copyPages(from: Database, to: Database) {
-  const source = drizzleSqlite(from);
-  const target = drizzleSqlite(to);
-  const rows = source
-    .select({
-      id: pages.id,
-      parentId: pages.parentId,
-      title: pages.title,
-      document: pages.document,
-      sortOrder: pages.sortOrder,
-    })
-    .from(pages)
-    .orderBy(asc(pages.sortOrder), asc(pages.id))
-    .all();
-  target.delete(pages).run();
-  if (rows.length > 0) target.insert(pages).values(rows).run();
+  const rows = from.selectObjects(
+    "SELECT id, parent_id, title, document, sort_order FROM pages ORDER BY sort_order, id",
+  );
+  to.exec("DELETE FROM pages");
+  for (const row of rows) {
+    to.exec({
+      sql: "INSERT INTO pages (id, parent_id, title, document, sort_order) VALUES (?, ?, ?, ?, ?)",
+      bind: [row.id, row.parent_id, row.title, row.document, row.sort_order],
+    });
+  }
 }
 
+const foreignKeyCheck = "PRAGMA foreign_key_check";
+const ancestorCycleCheck = `
+  WITH RECURSIVE ancestors(id, parent) AS (
+    SELECT id, parent_id FROM pages WHERE parent_id IS NOT NULL
+    UNION
+    SELECT ancestors.id, pages.parent_id
+    FROM ancestors JOIN pages ON pages.id = ancestors.parent
+    WHERE pages.parent_id IS NOT NULL
+  )
+  SELECT 1 FROM ancestors WHERE id = parent LIMIT 1
+`;
+
 export function checkTree(db: Database) {
-  const orm = drizzleSqlite(db);
-  const invalidForeignKey = orm.get(sql`PRAGMA foreign_key_check`);
-  const ancestorCycle = orm.get(sql`
+  const invalidForeignKey = db.selectValue(foreignKeyCheck);
+  const ancestorCycle = db.selectValue(ancestorCycleCheck);
+  if (invalidForeignKey !== undefined || ancestorCycle !== undefined) {
+    throw new SyncConflictError("The change would leave an invalid page tree.");
+  }
+}
+
+export async function checkTreeAsync(orm: SqliteRemoteDatabase) {
+  const invalidForeignKey = await orm.get(sql`PRAGMA foreign_key_check`);
+  const ancestorCycle = await orm.get(sql`
     WITH RECURSIVE ancestors(id, parent) AS (
       SELECT id, parent_id FROM pages WHERE parent_id IS NOT NULL
       UNION
@@ -92,9 +106,14 @@ export function checkTree(db: Database) {
     )
     SELECT 1 FROM ancestors WHERE id = parent LIMIT 1
   `);
-  if (invalidForeignKey !== undefined || ancestorCycle !== undefined) {
+  if (hasRow(invalidForeignKey) || hasRow(ancestorCycle)) {
     throw new SyncConflictError("The change would leave an invalid page tree.");
   }
+}
+
+function hasRow(row: unknown) {
+  if (Array.isArray(row)) return row.length > 0;
+  return row !== undefined && row !== null;
 }
 
 export function migrateLegacyPages(db: Database, version: number) {

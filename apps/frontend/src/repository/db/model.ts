@@ -1,14 +1,13 @@
 import type { Database } from "@sqlite.org/sqlite-wasm";
+import type { SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
 import type { SyncConflictError } from "../../lib/sqlite-sync";
-import type { SQLiteWasmDatabase } from "./drizzle";
 
 export type DatabaseContext = {
-  db: Database;
-  orm: SQLiteWasmDatabase;
-  write(
-    operation: () => void,
+  orm: SqliteRemoteDatabase;
+  write<T>(
+    operation: () => Promise<T>,
     describeConflict?: (error: SyncConflictError) => string,
-  ): void;
+  ): Promise<T | undefined>;
 };
 
 export type ModelMigration = {
@@ -21,19 +20,4 @@ export type ModelSchema = {
   validate(db: Database): void;
   migrations: readonly ModelMigration[];
   copy(from: Database, to: Database): void;
-};
-
-export type Operation<Payload, Result, Event = never> = {
-  payload: Payload;
-  result: Result;
-  event: Event;
-};
-
-export type ModelHandlers<
-  Contract extends Record<string, Operation<unknown, unknown, unknown>>,
-> = {
-  [Action in keyof Contract]: (
-    payload: Contract[Action]["payload"],
-    notify: (event: Contract[Action]["event"]) => void,
-  ) => Contract[Action]["result"] | Promise<Contract[Action]["result"]>;
 };
