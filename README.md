@@ -52,27 +52,24 @@ sync button, and before logout. A failed sync keeps the workspace open so the
 user can retry. The Rust service exposes `POST /sync?username=kiran&since=0`
 and exchanges binary SQLite Sync payloads with the browser.
 
-Start the fake GCS server with `just start_gcs`. This creates the default
-`app-storage` bucket if needed.
-
 Install the native [SQLite Sync extension](https://github.com/sqliteai/sqlite-sync/releases)
-version 1.2.4 for your platform. For Linux x86-64, for example:
+version 1.2.4 and configure the backend from the repository root:
 
 ```bash
-mkdir -p apps/backend/extensions
-curl -fsSL https://registry.npmjs.org/@sqliteai/sqlite-sync-linux-x86_64/-/sqlite-sync-linux-x86_64-1.2.4.tgz \
-  | tar -xz -C apps/backend/extensions --strip-components=1
+apps/backend/scripts/download-extension.sh
+cp apps/backend/.env.example apps/backend/.env
 ```
 
-Run `just start_backend` and `just start_frontend_dev` in separate terminals.
-The Rust process runs on the host at `127.0.0.1:3001`. Vite proxies `/sync` to it.
-The SQLite extension needs OpenSSL 3 shared libraries available to the host
-loader. `just start_backend` locates OpenSSL 3 through the installed `openssl`
-executable on Linux, including NixOS.
+The download script targets Linux x86-64. The extension needs OpenSSL 3
+shared libraries available to the host loader. On NixOS, set `LD_LIBRARY_PATH`
+in `apps/backend/.env` to the OpenSSL library directory.
 
-Optional environment variables are `SQLITE_SYNC_EXTENSION` (path to the native
-library), `GCS_BUCKET` (default `app-storage`), `STORAGE_EMULATOR_HOST` (default
-`http://127.0.0.1:4443`), and `GCS_ACCESS_TOKEN` (bearer token for a GCS endpoint).
+Start the fake GCS server with `scripts/start-gcs.sh`. This creates the configured
+bucket if needed. Then run `just start_backend` and `just start_frontend_dev` in
+separate terminals.
+Just loads `apps/backend/.env` before starting the Rust process on the host at
+`127.0.0.1:3001`. Vite proxies `/sync` to it. Configure the native library path,
+GCS bucket, emulator endpoint, and optional GCS access token in that file.
 The object path is `gs://<bucket>/user/<username>/apps/olanote/olanote.sqlite3`.
 The backend uses the existing local development account, `kiran`, and relies
 on the app's current local-only login. Production deployment requires server-side
