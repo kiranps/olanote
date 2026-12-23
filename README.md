@@ -115,7 +115,11 @@ claude mcp add --transport http olanote http://127.0.0.1:3001/mcp
 ```
 
 Set `OLANOTE_PORT` to change the backend port. The service defaults to
-`127.0.0.1` and accepts `OLANOTE_HOST` to change its bind address. It does not
+`127.0.0.1` and accepts `OLANOTE_HOST` to change its bind address. It accepts
+`OLANOTE_ALLOWED_HOSTS` as a comma-separated list of hostnames or `host:port`
+authorities allowed in the `Host` header, defaulting to loopback hosts. Public
+deployments must set it to the client-facing hostname, such as
+`OLANOTE_ALLOWED_HOSTS=olanote-sdbxmgstba-el.a.run.app`. The service does not
 authenticate MCP requests. Add authentication before exposing it remotely.
 
 ## Backend container

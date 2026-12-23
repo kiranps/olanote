@@ -5,6 +5,7 @@ tag := `git rev-parse --short HEAD`
 image := registry + ":" + tag
 region := env_var_or_default("OLANOTE_REGION", "asia-south1")
 service := env_var_or_default("OLANOTE_SERVICE", "olanote")
+allowed_hosts := env_var_or_default("OLANOTE_ALLOWED_HOSTS", "olanote-sdbxmgstba-el.a.run.app")
 
 build:
     cd ../.. && docker build --platform linux/amd64 -f apps/backend/Dockerfile -t "{{image}}" .
@@ -17,6 +18,5 @@ deploy:
         --project="selfhostzero" \
         --region="{{region}}" \
         --port=3001 \
-        --remove-env-vars=STORAGE_EMULATOR_HOST,GCS_ACCESS_TOKEN \
-        --update-env-vars=GCS_BUCKET=selfhostzero \
+        --set-env-vars="^@^GCS_BUCKET=selfhostzero@OLANOTE_ALLOWED_HOSTS={{allowed_hosts}}" \
         --image="{{image}}"

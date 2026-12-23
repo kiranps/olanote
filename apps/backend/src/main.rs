@@ -37,6 +37,28 @@ fn cors_layer() -> CorsLayer {
         ])
 }
 
+fn allowed_hosts(raw: Option<&str>) -> Vec<String> {
+    let hosts: Vec<String> = raw
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|host| !host.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+    if hosts.is_empty() {
+        vec!["localhost".into(), "127.0.0.1".into(), "::1".into()]
+    } else {
+        hosts
+    }
+}
+
+fn mcp_config(allowed_hosts: Vec<String>) -> StreamableHttpServerConfig {
+    StreamableHttpServerConfig::default()
+        .with_legacy_session_mode(false)
+        .with_json_response(true)
+        .with_allowed_hosts(allowed_hosts)
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let state = AppState::from_env().await?;
@@ -45,12 +67,11 @@ async fn main() -> Result<()> {
     db.query_row("SELECT cloudsync_terminate()", [], |_| Ok(()))?;
     db.close().map_err(|(_, error)| error)?;
     let mcp_state = state.clone();
+    let allowed_hosts = allowed_hosts(std::env::var("OLANOTE_ALLOWED_HOSTS").ok().as_deref());
     let mcp_service = StreamableHttpService::new(
         move || Ok(OlanoteMcp::new(mcp_state.clone())),
         LocalSessionManager::default().into(),
-        StreamableHttpServerConfig::default()
-            .with_legacy_session_mode(false)
-            .with_json_response(true),
+        mcp_config(allowed_hosts),
     );
     let app = Router::new()
         .route("/health", get(|| async { "ok" }))
@@ -132,6 +153,53 @@ mod tests {
     use super::*;
     use axum::{body::Body, http::Request};
     use tower::ServiceExt;
+
+    #[derive(Clone)]
+    struct TestMcp;
+
+    impl rmcp::ServerHandler for TestMcp {}
+
+    fn mcp_router(allowed_hosts: Vec<String>) -> Router {
+        let service = StreamableHttpService::new(
+            || Ok(TestMcp),
+            LocalSessionManager::default().into(),
+            mcp_config(allowed_hosts),
+        );
+        Router::new().route_service("/mcp", service)
+    }
+
+    #[test]
+    fn allowed_hosts_defaults_and_parses() {
+        let loopback = vec!["localhost", "127.0.0.1", "::1"];
+        assert_eq!(allowed_hosts(None), loopback);
+        assert_eq!(allowed_hosts(Some("")), loopback);
+        assert_eq!(allowed_hosts(Some(" , , ")), loopback);
+        assert_eq!(
+            allowed_hosts(Some(" olanote-sdbxmgstba-el.a.run.app , ,example.test ")),
+            vec!["olanote-sdbxmgstba-el.a.run.app", "example.test"]
+        );
+    }
+
+    #[tokio::test]
+    async fn mcp_allows_configured_host_and_rejects_others() {
+        let app = mcp_router(allowed_hosts(Some("olanote-sdbxmgstba-el.a.run.app")));
+        for (host, expected) in [
+            (
+                "olanote-sdbxmgstba-el.a.run.app",
+                StatusCode::METHOD_NOT_ALLOWED,
+            ),
+            ("evil.example", StatusCode::FORBIDDEN),
+        ] {
+            let request = Request::builder()
+                .method(Method::DELETE)
+                .uri("/mcp")
+                .header(header::HOST, host)
+                .body(Body::empty())
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), expected, "host {host}");
+        }
+    }
 
     #[tokio::test]
     async fn cors_allows_preflight_and_exposes_sync_headers() {

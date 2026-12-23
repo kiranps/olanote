@@ -1,6 +1,17 @@
 # Build from the repository root: docker build --platform linux/amd64 -f apps/backend/Dockerfile .
-FROM docker.io/library/rust:1-bookworm AS build
+FROM docker.io/lukemathwalker/cargo-chef:latest-rust-1-bookworm AS chef
+WORKDIR /app
+
+FROM chef AS planner
+COPY apps/backend/Cargo.toml apps/backend/Cargo.lock apps/backend/
+COPY apps/backend/src apps/backend/src
 WORKDIR /app/apps/backend
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS build
+WORKDIR /app/apps/backend
+COPY --from=planner /app/apps/backend/recipe.json recipe.json
+RUN cargo chef cook --release --locked --recipe-path recipe.json
 COPY apps/backend/Cargo.toml apps/backend/Cargo.lock ./
 COPY apps/backend/src/ src/
 COPY apps/frontend/src/data/db/migrations/*.sql /app/apps/frontend/src/data/db/migrations/
