@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { drizzle } from "drizzle-orm/sqlite-proxy";
 import { SQLocalDrizzle } from "sqlocal/drizzle";
 import { migrate } from "../db/helpers/migrate";
 import { PageRepository } from "./page.repo";
@@ -11,11 +12,12 @@ async function open() {
     onInit: (sql) => [sql`PRAGMA foreign_keys = ON`],
   });
   connections.push(client);
+  const db = drizzle(client.driver, client.batchDriver);
   const statement = await Bun.file(
     new URL("../db/migrations/0000_pages.sql", import.meta.url),
   ).text();
-  await migrate(client, { "./migrations/0000_pages.sql": statement });
-  return { repository: new PageRepository(client), client, statement };
+  await migrate(client, db, { "./migrations/0000_pages.sql": statement });
+  return { repository: new PageRepository(client, db), client, db, statement };
 }
 
 afterEach(async () => {
@@ -83,11 +85,11 @@ test("rolls back a write that fails validation", async () => {
 });
 
 test("initial migration records its execution and seeds pages once", async () => {
-  const { repository, client, statement } = await open();
+  const { repository, client, db, statement } = await open();
   const before = await repository.list();
   expect(before.map(({ id }) => id)).toEqual(["welcome", "getting-started"]);
   expect(before[0]?.document.length).toBeGreaterThan(0);
-  await migrate(client, { "./migrations/0000_pages.sql": statement });
+  await migrate(client, db, { "./migrations/0000_pages.sql": statement });
   expect(await repository.list()).toEqual(before);
   const records = await client.sql`SELECT created_at FROM __drizzle_migrations`;
   expect(records).toHaveLength(1);

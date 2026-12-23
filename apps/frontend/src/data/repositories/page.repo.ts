@@ -1,18 +1,16 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { RunnableQuery } from "drizzle-orm/runnable-query";
+import type { SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
 import type { TransactionHandle } from "sqlocal";
-import { drizzle, type SQLocalDrizzle } from "sqlocal/drizzle";
+import type { SQLocalDrizzle } from "sqlocal/drizzle";
 import { type Page, pages } from "../models/page";
 
 export class PageRepository {
   constructor(
     private readonly client: SQLocalDrizzle,
+    private readonly orm: SqliteRemoteDatabase,
     private readonly ready: Promise<void> = Promise.resolve(),
   ) {}
-
-  private get orm() {
-    return drizzle(this.client.driver);
-  }
 
   async #transaction<T>(
     operation: (tx: TransactionHandle) => Promise<T>,

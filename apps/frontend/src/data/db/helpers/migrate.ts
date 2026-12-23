@@ -1,10 +1,12 @@
-import { drizzle, type SQLocalDrizzle } from "sqlocal/drizzle";
+import type { SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
+import type { SQLocalDrizzle } from "sqlocal/drizzle";
 import { initialPages } from "../../../features/pages/types";
 import { pages } from "../../models/page";
 import journal from "../migrations/meta/_journal.json";
 
 export async function migrate(
   client: SQLocalDrizzle,
+  db: SqliteRemoteDatabase,
   statements: Record<string, string>,
 ) {
   await client.transaction(async (tx) => {
@@ -23,7 +25,6 @@ export async function migrate(
         if (statement.trim()) await tx.query({ sql: statement, params: [] });
       }
       if (entry.idx === 0) {
-        const db = drizzle(client.driver);
         await tx.query(db.insert(pages).values(initialPages).toSQL());
       }
       await tx.sql`INSERT INTO __drizzle_migrations (created_at) VALUES (${entry.when})`;
