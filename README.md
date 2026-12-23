@@ -71,6 +71,33 @@ Just loads `apps/backend/.env` before starting the Rust process on the host at
 `127.0.0.1:3001`. Vite proxies `/sync` to it. Configure the native library path,
 GCS bucket, emulator endpoint, and optional GCS access token in that file.
 The object path is `gs://<bucket>/user/<username>/apps/olanote/olanote.sqlite3`.
-The backend uses the existing local development account, `kiran`, and relies
-on the app's current local-only login. Production deployment requires server-side
-user authentication and routing `/sync` to the Rust service.
+The backend uses `OLANOTE_USER` (default `kiran`) as the configured local
+development account and relies on the app's current local-only login.
+Production deployment requires server-side user authentication and routing
+`/sync` to the Rust service.
+
+## MCP server
+
+The Rust service exposes an MCP server over Streamable HTTP at
+`http://127.0.0.1:3001/mcp` so AI clients can read and edit pages for the
+configured `OLANOTE_USER`. It provides these tools:
+
+- `list_pages`: list page metadata (`id`, `parentId`, `title`, `sortOrder`,
+  `hasChildren`) without document content.
+- `get_page`: get one page including its BlockNote document JSON.
+- `create_page`: create a page with optional `id`, `parentId`, `title`,
+  `document`, and `sortOrder`.
+- `update_page`: partially update a page's `parentId`, `title`, `document`, or
+  `sortOrder`.
+- `delete_page`: delete a leaf page, or the full subtree with `cascade=true`.
+
+MCP writes are recorded through SQLite Sync and propagate on the next frontend
+sync. Connect a client such as Claude Code with:
+
+```bash
+claude mcp add --transport http olanote http://127.0.0.1:3001/mcp
+```
+
+Set `OLANOTE_PORT` to change the backend port. The service binds to
+`127.0.0.1` and does not authenticate MCP requests; add authentication before
+exposing it remotely.
