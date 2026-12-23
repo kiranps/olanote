@@ -44,6 +44,3 @@ database initialization, and migrations.
 Run `bun test` from `apps/frontend`.
 
 Use Bun 1.4.5 for dependency management and tests, and Node.js 24 LTS for Vite.
-
-The separate [credential broker](apps/credential-broker/README.md) has its own
-setup and test instructions.

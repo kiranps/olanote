@@ -25,7 +25,7 @@ Use strict TypeScript and TSX for React components. Match the existing two-space
 
 ## Testing
 
-For new automated tests, use `bun:test`, name files `*.test.ts` or `*.test.tsx`, and run `bun test`. Run the existing SQLite and sync tests. For broker or frontend storage proxy changes, verify login, refresh, logout, and workspace synchronization in the browser.
+For new automated tests, use `bun:test`, name files `*.test.ts` or `*.test.tsx`, and run `bun test`. Run the existing SQLite and sync tests. For frontend storage proxy changes, verify login, refresh, logout, and workspace synchronization in the browser.
 
 ## Commits and Pull Requests
 

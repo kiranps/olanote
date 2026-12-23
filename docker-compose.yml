@@ -1,25 +1,4 @@
 services:
-  credential-broker:
-    image: localhost/olanote-credential-broker:dev
-    build: ./apps/credential-broker
-    depends_on:
-      - fake-gcs-server
-    environment:
-      AUTH_USERNAME: ${AUTH_USERNAME:-kiran}
-      AUTH_PASSWORD: ${AUTH_PASSWORD:-pass}
-      APP_NAME: ${APP_NAME:-olanote}
-      DATABASE_NAME: ${DATABASE_NAME:-workspace}
-      FRONTEND_ORIGIN: http://localhost:3000
-      GCS_BUCKET: ${GCS_BUCKET:-app-storage}
-      GCS_SIGNED_URL_TTL_SECONDS: ${GCS_SIGNED_URL_TTL_SECONDS:-1800}
-      GCS_EMULATOR_INTERNAL_URL: http://fake-gcs-server:4443
-      GCS_EMULATOR_PUBLIC_URL: http://localhost:4444
-      GCS_EMULATOR_FRONTEND_URL: http://localhost:4444
-    ports:
-      - "127.0.0.1:8080:8080"
-    volumes:
-      - broker-data:/data
-
   fake-gcs-server:
     image: docker.io/fsouza/fake-gcs-server:1.56.1
     command:
@@ -37,6 +16,3 @@ services:
       - "127.0.0.1:4443:4443"
     volumes:
       - ${LOCAL_DATA_DIR:-./data}/gcs:/storage
-
-volumes:
-  broker-data:
