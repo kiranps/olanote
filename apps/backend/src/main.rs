@@ -9,7 +9,7 @@ use axum::{
     extract::{DefaultBodyLimit, Query, State},
     http::{Method, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
 use mcp::OlanoteMcp;
 use rmcp::transport::streamable_http_server::{
@@ -39,7 +39,7 @@ fn cors_layer() -> CorsLayer {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let state = AppState::from_env()?;
+    let state = AppState::from_env().await?;
     // Fail early if the configured native extension cannot be loaded.
     let db = database::open_database(&state.extension, ":memory:")?;
     db.query_row("SELECT cloudsync_terminate()", [], |_| Ok(()))?;
@@ -53,6 +53,7 @@ async fn main() -> Result<()> {
             .with_json_response(true),
     );
     let app = Router::new()
+        .route("/health", get(|| async { "ok" }))
         .route("/sync", post(sync))
         .route_service("/mcp", mcp_service)
         .layer(DefaultBodyLimit::max(32 * 1024 * 1024))
@@ -64,7 +65,9 @@ async fn main() -> Result<()> {
         .unwrap_or_else(|_| "3001".into())
         .parse()?;
     let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
-    println!("OlaNote backend listening on http://{host}:{port} (sync: /sync, mcp: /mcp)");
+    println!(
+        "OlaNote backend listening on http://{host}:{port} (health: /health, sync: /sync, mcp: /mcp)"
+    );
     axum::serve(listener, app).await?;
     Ok(())
 }
@@ -119,7 +122,7 @@ async fn exchange(state: &AppState, query: SyncQuery, body: Bytes) -> Result<(i6
     })
     .await??;
     state
-        .upload_database(&query.username, &generation, file)
+        .upload_database(&query.username, generation, file)
         .await?;
     Ok((version, payload))
 }

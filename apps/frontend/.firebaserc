@@ -1,0 +1,12 @@
+{
+  "projects": {
+    "default": "selfhostzero"
+  },
+  "targets": {
+    "selfhostzero": {
+      "hosting": {
+        "olanote": ["olanote"]
+      }
+    }
+  }
+}

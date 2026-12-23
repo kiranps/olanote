@@ -1,5 +1,12 @@
 import type { SQLocalDrizzle } from "sqlocal/drizzle";
 
+export function getSyncEndpoint(): URL {
+  return new URL(
+    "/sync",
+    import.meta.env.VITE_SYNC_SERVICE_BASE_URL || globalThis.location?.href,
+  );
+}
+
 export function createRemoteSync(
   client: SQLocalDrizzle,
   ready: Promise<unknown>,
@@ -30,7 +37,7 @@ export function createRemoteSync(
 
 export async function syncRemote(
   client: SQLocalDrizzle,
-  endpoint = "/api/sync",
+  endpoint = getSyncEndpoint().href,
 ): Promise<void> {
   const url = new URL(endpoint, globalThis.location?.href);
   url.searchParams.delete("since");

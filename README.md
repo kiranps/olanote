@@ -17,11 +17,21 @@ bun dev
 To build and preview the production bundle locally:
 
 ```bash
-bun run build
-bun run preview
+VITE_SYNC_SERVICE_BASE_URL=http://127.0.0.1:3001 bun run --no-env-file build --mode prod
+bun run --no-env-file preview --mode prod
 ```
 
-Stop the development server before starting preview. Both use port 3000. Deploy the generated `apps/frontend/dist/` directory through a production web server.
+Stop the development server before starting preview. Both use port 3000.
+For deployment, run `just build_frontend` from the repository root and serve
+the generated `apps/frontend/dist/` directory through a production web server.
+
+Configure the frontend in `apps/frontend/.env.local` for development and
+`apps/frontend/.env.prod` for production builds. `VITE_SYNC_SERVICE_BASE_URL` sets the
+backend origin. Leave it empty to use the frontend's origin. The sync endpoint
+uses `/sync`, and the Vite server and preview use port 3000.
+The `VITE_LOCAL_USERNAME` and `VITE_LOCAL_PASSWORD` settings are the existing
+client-side login credentials and are included in the browser bundle.
+`just build_frontend` selects the production configuration.
 
 To type check:
 
@@ -68,8 +78,14 @@ Start the fake GCS server with `scripts/start-gcs.sh`. This creates the configur
 bucket if needed. Then run `just start_backend` and `just start_frontend_dev` in
 separate terminals.
 Just loads `apps/backend/.env` before starting the Rust process on the host at
-`127.0.0.1:3001`. Vite proxies `/sync` to it. Configure the native library path,
-GCS bucket, emulator endpoint, and optional GCS access token in that file.
+`127.0.0.1:3001`. The local frontend connects directly to that backend.
+Configure the native library path, GCS bucket, emulator endpoint, and optional
+GCS access token in that file.
+Both development and production use the `selfhostzero` bucket and the official
+Google Cloud Storage Rust client. The local configuration sets
+`STORAGE_EMULATOR_HOST` to use the emulator with anonymous credentials. In
+production, the SDK uses Application Default Credentials to obtain and refresh
+OAuth access tokens for the Cloud Run runtime service account.
 The object path is `gs://<bucket>/user/<username>/apps/olanote/olanote.sqlite3`.
 The backend uses `OLANOTE_USER` (default `kiran`) as the configured local
 development account and relies on the app's current local-only login.
@@ -109,13 +125,14 @@ From `apps/backend`, run:
 ```bash
 just build
 just push
-just deploy <cloud-run-project>
+just deploy
 ```
 
 The build targets Linux amd64 and downloads SQLite Sync 1.2.4. The image
 includes the extension and its OpenSSL dependencies and listens on port 3001.
 Images are tagged with the short Git commit ID. Set `OLANOTE_REGISTRY`,
 `OLANOTE_REGION`, or `OLANOTE_SERVICE` to override the Artifact Registry image
-path, Cloud Run region, or service name. The deployment updates an existing
-Cloud Run service with the pushed image. Configure its storage endpoint, bucket,
-credentials, and access controls before deployment.
+path, Cloud Run region, or service name. The deployment updates the existing
+Cloud Run service in the `selfhostzero` project with the pushed image and
+configures the `selfhostzero` bucket. Its runtime service account needs
+`roles/storage.objectUser` on that bucket.

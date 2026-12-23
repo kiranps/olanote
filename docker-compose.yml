@@ -22,7 +22,7 @@ services:
     depends_on:
       - fake-gcs-server
     environment:
-      GCS_BUCKET: ${GCS_BUCKET:-app-storage}
+      GCS_BUCKET: ${GCS_BUCKET:-selfhostzero}
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |

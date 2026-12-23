@@ -6,7 +6,8 @@ edition = "2024"
 [dependencies]
 anyhow = "1"
 axum = "0.8"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }
+google-cloud-auth = { version = "1.20.0", default-features = false }
+google-cloud-storage = "1.23.0"
 rmcp = { version = "3", features = ["transport-streamable-http-server"] }
 rusqlite = { version = "0.41", features = ["bundled", "load_extension"] }
 serde = { version = "1", features = ["derive"] }

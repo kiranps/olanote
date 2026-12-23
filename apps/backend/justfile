@@ -12,9 +12,11 @@ build:
 push: build
     docker push "{{image}}"
 
-deploy project:
+deploy:
     gcloud run services update "{{service}}" \
-        --project="{{project}}" \
+        --project="selfhostzero" \
         --region="{{region}}" \
         --port=3001 \
+        --remove-env-vars=STORAGE_EMULATOR_HOST,GCS_ACCESS_TOKEN \
+        --update-env-vars=GCS_BUCKET=selfhostzero \
         --image="{{image}}"

@@ -193,7 +193,7 @@ where
     .await
     .map_err(PageError::internal)??;
     state
-        .upload_database(&state.user, &generation, file)
+        .upload_database(&state.user, generation, file)
         .await
         .map_err(PageError::internal)?;
     Ok(result)

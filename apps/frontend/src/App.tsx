@@ -7,6 +7,7 @@ import { Workspace } from "./components/Workspace";
 import type { Account } from "./features/auth/session";
 import { useAuth } from "./hooks/useAuth";
 import { usePageStorage } from "./hooks/usePageStorage";
+import { getSyncEndpoint } from "./lib/sqlite_sync/sync";
 import "./index.css";
 
 function errorMessage(error: unknown) {
@@ -27,7 +28,8 @@ function AuthenticatedWorkspace({
   const [revision, setRevision] = useState(0);
   const started = useRef(false);
   const pending = useRef<Promise<void> | undefined>(undefined);
-  const endpoint = `/sync?username=${encodeURIComponent(account.username)}`;
+  const endpoint = getSyncEndpoint();
+  endpoint.searchParams.set("username", account.username);
   const [error, setError] = useState<string>();
   const saveError =
     storageState.state === "ready" && storageState.save === "failed"
@@ -41,7 +43,7 @@ function AuthenticatedWorkspace({
       document.activeElement.blur();
     setSyncing(true);
     setError(undefined);
-    const request = sync(endpoint)
+    const request = sync(endpoint.href)
       .then(() => setRevision((current) => current + 1))
       .finally(() => {
         pending.current = undefined;

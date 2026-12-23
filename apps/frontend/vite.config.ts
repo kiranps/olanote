@@ -13,7 +13,6 @@ const server = {
   port: 3000,
   strictPort: true,
   headers,
-  proxy: { "/sync": "http://127.0.0.1:3001" },
 };
 
 export default defineConfig({

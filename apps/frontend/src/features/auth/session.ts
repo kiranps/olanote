@@ -1,7 +1,7 @@
 const rememberedKey = "olanote.loggedIn";
 
-export const localUsername = "kiran";
-export const localPassword = "pass";
+export const localUsername = import.meta.env.VITE_LOCAL_USERNAME;
+export const localPassword = import.meta.env.VITE_LOCAL_PASSWORD;
 
 export type Credentials = {
   username: string;

@@ -21,10 +21,12 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 .env.test.local
 .env.production.local
 .env.local
+!apps/frontend/.env.local
 
 # caches
 .eslintcache
 .cache
+/apps/frontend/.firebase/
 *.tsbuildinfo
 
 # IntelliJ based IDEs
