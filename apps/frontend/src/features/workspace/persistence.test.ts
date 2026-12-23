@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import type { DatabaseConnection } from "../../repository/db/client";
-import { WorkspaceStorage, type StorageState } from "./persistence";
+import type { DatabaseConnection } from "../../data/db";
+import { type StorageState, WorkspaceStorage } from "./persistence";
 import type { WorkspaceChange, WorkspaceData } from "./types";
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");

@@ -1,8 +1,5 @@
-import {
-  DatabaseClient,
-  type DatabaseConnection,
-} from "../../repository/db/client";
-import type { WorkspaceClient } from "../../repository/models/workspace/client";
+import { type DatabaseConnection, openDatabase } from "../../data/db";
+import type { WorkspaceRepository } from "../../data/repositories/workspace.repo";
 import { appendChange } from "./change-queue";
 import type { WorkspaceChange, WorkspaceData } from "./types";
 
@@ -33,11 +30,10 @@ export class WorkspaceStorage {
   constructor(
     private readonly onState: (state: StorageState) => void,
     private readonly persist: (
-      client: Pick<WorkspaceClient, "save">,
+      client: Pick<WorkspaceRepository, "save">,
       change: WorkspaceChange,
     ) => Promise<WorkspaceData>,
-    private readonly createClient: () => DatabaseConnection = () =>
-      new DatabaseClient(),
+    private readonly createClient: () => DatabaseConnection = openDatabase,
   ) {}
 
   save(change: WorkspaceChange) {

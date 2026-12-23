@@ -10,7 +10,8 @@
     "lint": "biome lint .",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@blocknote/core": "0.58.0",
@@ -37,6 +38,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.4.0",
+    "drizzle-kit": "^0.31.11",
     "vite": "^8.4.5"
   },
   "peerDependencies": {

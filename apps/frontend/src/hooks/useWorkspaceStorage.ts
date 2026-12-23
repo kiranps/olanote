@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
-import { persistWorkspaceChange } from "../repository/models/workspace/client";
-import type { WorkspaceChange } from "../features/workspace/types";
+import type { WorkspaceRepository } from "../data/repositories/workspace.repo";
 import {
-  WorkspaceStorage,
   type StorageState,
+  WorkspaceStorage,
 } from "../features/workspace/persistence";
+import type { WorkspaceChange } from "../features/workspace/types";
 
 export function useWorkspaceStorage() {
   const queryClient = useQueryClient();
@@ -14,7 +14,13 @@ export function useWorkspaceStorage() {
   const [storage, setStorage] = useState<WorkspaceStorage>();
 
   const { mutateAsync: persist } = useMutation({
-    mutationFn: persistWorkspaceChange,
+    mutationFn: ({
+      client,
+      change,
+    }: {
+      client: Pick<WorkspaceRepository, "save">;
+      change: WorkspaceChange;
+    }) => client.save(change),
     networkMode: "always",
     retry: false,
     gcTime: 0,
