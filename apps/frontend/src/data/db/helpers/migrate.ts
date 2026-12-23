@@ -21,9 +21,15 @@ export async function migrate(
       if ((applied[0]?.created_at ?? 0) >= entry.when) continue;
       const migration = statements[`./migrations/${entry.tag}.sql`];
       if (!migration) throw new Error(`Missing migration: ${entry.tag}`);
+      const [tracked] =
+        entry.tag === "0001_pages_sync_defaults"
+          ? await tx.sql`SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'pages_cloudsync'`
+          : [];
+      if (tracked) await tx.sql`SELECT cloudsync_begin_alter('pages')`;
       for (const statement of migration.split("--> statement-breakpoint")) {
         if (statement.trim()) await tx.query({ sql: statement, params: [] });
       }
+      if (tracked) await tx.sql`SELECT cloudsync_commit_alter('pages')`;
       if (entry.idx === 0) {
         await tx.query(db.insert(pages).values(initialPages).toSQL());
       }

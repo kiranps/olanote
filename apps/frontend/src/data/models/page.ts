@@ -13,11 +13,12 @@ export const pages = sqliteTable(
   {
     id: text("id").primaryKey().notNull(),
     parentId: text("parent_id").references((): AnySQLiteColumn => pages.id),
-    title: text("title").notNull(),
+    title: text("title").notNull().default(""),
     document: text("document", { mode: "json" })
       .$type<PageDocument>()
-      .notNull(),
-    sortOrder: integer("sort_order").notNull(),
+      .notNull()
+      .default([]),
+    sortOrder: integer("sort_order").notNull().default(0),
   },
   (table) => [
     check(

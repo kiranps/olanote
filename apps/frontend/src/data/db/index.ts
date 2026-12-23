@@ -28,8 +28,7 @@ export function openDatabase(): DatabaseConnection {
     import: "default",
   });
   const ready = migrate(client, db, migrations).then(() => {
-    // Flag 2 allows existing NOT NULL columns without defaults.
-    return initializeSync(client, "pages", 2);
+    return initializeSync(client, "pages");
   });
   const repository = new PageRepository(client, db, ready);
   return {
