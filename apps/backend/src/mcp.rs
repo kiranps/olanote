@@ -27,19 +27,34 @@ pub struct GetPageParams {
 #[serde(rename_all = "camelCase")]
 pub struct CreatePageParams {
     #[serde(default)]
-    #[schemars(description = "Optional page ID; a UUID v4 is generated when omitted")]
+    #[schemars(
+        schema_with = "nullable_string_schema",
+        description = "Optional page ID; a UUID v4 is generated when omitted"
+    )]
     pub id: Option<String>,
     #[serde(default)]
-    #[schemars(description = "Optional parent page ID; omit or use null for a root page")]
+    #[schemars(
+        schema_with = "nullable_string_schema",
+        description = "Optional parent page ID; omit or use null for a root page"
+    )]
     pub parent_id: Option<String>,
     #[serde(default)]
-    #[schemars(description = "Page title; defaults to an empty string")]
+    #[schemars(
+        schema_with = "nullable_string_schema",
+        description = "Page title; defaults to an empty string"
+    )]
     pub title: Option<String>,
     #[serde(default)]
-    #[schemars(description = "BlockNote document as a JSON array; defaults to []")]
+    #[schemars(
+        schema_with = "document_schema",
+        description = "BlockNote document as a JSON array; defaults to []"
+    )]
     pub document: Option<Value>,
     #[serde(default)]
-    #[schemars(description = "Sort order; defaults to one greater than the current maximum")]
+    #[schemars(
+        schema_with = "nullable_integer_schema",
+        description = "Sort order; defaults to one greater than the current maximum"
+    )]
     pub sort_order: Option<i64>,
 }
 
@@ -50,17 +65,24 @@ pub struct UpdatePageParams {
     pub id: String,
     #[serde(default, deserialize_with = "double_option")]
     #[schemars(
+        schema_with = "nullable_string_schema",
         description = "New parent page ID, null to move to the root, or omit to leave unchanged"
     )]
     pub parent_id: Option<Option<String>>,
     #[serde(default)]
-    #[schemars(description = "New page title")]
+    #[schemars(schema_with = "nullable_string_schema", description = "New page title")]
     pub title: Option<String>,
     #[serde(default)]
-    #[schemars(description = "New BlockNote document as a JSON array")]
+    #[schemars(
+        schema_with = "document_schema",
+        description = "New BlockNote document as a JSON array"
+    )]
     pub document: Option<Value>,
     #[serde(default)]
-    #[schemars(description = "New sort order")]
+    #[schemars(
+        schema_with = "nullable_integer_schema",
+        description = "New sort order"
+    )]
     pub sort_order: Option<i64>,
 }
 
@@ -166,6 +188,34 @@ impl OlanoteMcp {
 )]
 impl ServerHandler for OlanoteMcp {}
 
+fn nullable_string_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [
+            {"type": "string"},
+            {"type": "null"}
+        ]
+    })
+}
+
+fn nullable_integer_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [
+            {"type": "integer"},
+            {"type": "null"}
+        ]
+    })
+}
+
+fn document_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "type": "array",
+        "items": {
+            "type": "object",
+            "additionalProperties": true
+        }
+    })
+}
+
 fn double_option<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: Deserializer<'de>,
@@ -211,9 +261,9 @@ mod tests {
 
     #[test]
     fn tool_router_exposes_crud_tools() {
-        let names = OlanoteMcp::tool_router()
-            .list_all()
-            .into_iter()
+        let tools = OlanoteMcp::tool_router().list_all();
+        let names = tools
+            .iter()
             .map(|tool| tool.name.to_string())
             .collect::<Vec<_>>();
         for expected in [
@@ -228,5 +278,42 @@ mod tests {
                 "missing {expected}"
             );
         }
+        for tool in tools {
+            let Some(properties) = tool
+                .input_schema
+                .get("properties")
+                .and_then(Value::as_object)
+            else {
+                continue;
+            };
+            for (name, schema) in properties {
+                let object = schema
+                    .as_object()
+                    .unwrap_or_else(|| panic!("{} property {name} must be an object", tool.name));
+                assert!(
+                    !object.is_empty(),
+                    "{} property {name} is unconstrained",
+                    tool.name
+                );
+                assert!(
+                    !matches!(object.get("type"), Some(Value::Array(_))),
+                    "{} property {name} uses a nullable type array",
+                    tool.name
+                );
+            }
+        }
+        let create = OlanoteMcp::tool_router()
+            .list_all()
+            .into_iter()
+            .find(|tool| tool.name == "create_page")
+            .unwrap();
+        assert_eq!(
+            create
+                .input_schema
+                .get("properties")
+                .and_then(|properties| properties.get("document"))
+                .and_then(|document| document.get("type")),
+            Some(&Value::from("array"))
+        );
     }
 }
