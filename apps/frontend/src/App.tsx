@@ -1,5 +1,3 @@
-import { type CSSVariablesResolver, MantineProvider } from "@mantine/core";
-import "@mantine/core/styles.css";
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { AccountMenu } from "./components/AccountMenu";
@@ -10,28 +8,6 @@ import type { Account } from "./features/auth/session";
 import { useAuth } from "./hooks/useAuth";
 import { usePageStorage } from "./hooks/usePageStorage";
 import "./index.css";
-
-const themeVariables: CSSVariablesResolver = () => ({
-  variables: {
-    "--mantine-primary-color-filled": "var(--accent)",
-    "--mantine-primary-color-filled-hover": "var(--accent-hover)",
-    "--mantine-primary-color-light": "var(--accent-soft)",
-    "--mantine-primary-color-light-color": "var(--accent)",
-  },
-  light: {
-    "--mantine-color-body": "var(--canvas)",
-    "--mantine-color-text": "var(--ink)",
-    "--mantine-color-dimmed": "var(--muted)",
-    "--mantine-color-placeholder": "var(--muted)",
-    "--mantine-color-default": "var(--canvas)",
-    "--mantine-color-default-color": "var(--ink)",
-    "--mantine-color-default-border": "var(--line)",
-    "--mantine-color-default-hover": "var(--hover)",
-    "--mantine-color-anchor": "var(--accent)",
-    "--mantine-color-error": "var(--error)",
-  },
-  dark: {},
-});
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong.";
@@ -124,20 +100,13 @@ function AuthenticatedWorkspace({
 
 export function App() {
   const auth = useAuth();
-  return (
-    <MantineProvider
-      forceColorScheme="light"
-      cssVariablesResolver={themeVariables}
-    >
-      {auth.account ? (
-        <AuthenticatedWorkspace
-          key={auth.account.username}
-          account={auth.account}
-          onLogout={auth.logout}
-        />
-      ) : (
-        <LoginPage error={auth.loginError} onLogin={auth.login} />
-      )}
-    </MantineProvider>
+  return auth.account ? (
+    <AuthenticatedWorkspace
+      key={auth.account.username}
+      account={auth.account}
+      onLogout={auth.logout}
+    />
+  ) : (
+    <LoginPage error={auth.loginError} onLogin={auth.login} />
   );
 }

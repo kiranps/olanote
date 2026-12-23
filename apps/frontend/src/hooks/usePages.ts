@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { PageDocument } from "../editor-schema";
 import {
   getFirstRootPageId,
@@ -124,9 +124,9 @@ export function usePages({ initial, save }: UsePagesOptions) {
     setDrawerOpen(true);
   }
 
-  function closeDrawer() {
+  const closeDrawer = useCallback(() => {
     setDrawerOpen(false);
-  }
+  }, []);
 
   return {
     pages,

@@ -39,21 +39,6 @@ button:focus-visible,
   outline-offset: 2px;
 }
 
-.workspace-sidebar,
-.workspace-drawer {
-  background: var(--sidebar);
-  border-color: var(--line);
-}
-
-.workspace-drawer-body {
-  height: calc(100% - 60px);
-  padding: 0;
-}
-
-.workspace-drawer header {
-  background: var(--sidebar);
-}
-
 .page-navigation {
   display: flex;
   flex-direction: column;
@@ -209,10 +194,6 @@ button:focus-visible,
   white-space: nowrap;
 }
 
-.workspace-main {
-  min-width: 0;
-}
-
 .workspace-bar {
   display: flex;
   min-height: 44px;
@@ -312,7 +293,7 @@ button:focus-visible,
 }
 
 /* BlockNote uses separate variables for its editor and portal menus. */
-:root[data-mantine-color-scheme="light"] .bn-root {
+.bn-root[data-color-scheme="light"] {
   --bn-background-color-editor: var(--canvas);
   --bn-text-color-primary: var(--ink);
   --bn-background-color-menu: var(--canvas);
@@ -613,18 +594,6 @@ button:focus-visible,
   color: var(--ink);
   font-size: 13px;
   font-weight: 700;
-}
-
-.account-menu {
-  border-color: var(--line);
-  background: var(--canvas);
-  color: var(--ink);
-}
-
-.account-menu-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .workspace-notice {

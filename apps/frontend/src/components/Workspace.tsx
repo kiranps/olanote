@@ -1,5 +1,5 @@
-import { AppShell, Drawer } from "@mantine/core";
-import type { ReactNode } from "react";
+import { X } from "lucide-react";
+import { type ReactNode, useEffect, useRef } from "react";
 import type { Page, PageChange } from "../features/pages/types";
 import { usePages } from "../hooks/usePages";
 import { PageEditor } from "./PageEditor";
@@ -34,27 +34,81 @@ export function Workspace({
     onDelete: workspace.deletePage,
   };
 
+  const drawerRef = useRef<HTMLDialogElement>(null);
+  const { drawerOpen, closeDrawer } = workspace;
+
+  useEffect(() => {
+    const drawer = drawerRef.current;
+    if (!drawer || !drawerOpen) return;
+    drawer.showModal();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const desktop = window.matchMedia("(min-width: 48rem)");
+    function handleResize() {
+      if (desktop.matches) closeDrawer();
+    }
+    desktop.addEventListener("change", handleResize);
+    handleResize();
+    return () => {
+      desktop.removeEventListener("change", handleResize);
+      drawer.close();
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [drawerOpen, closeDrawer]);
+
+  function closeNavigation() {
+    drawerRef.current?.close();
+    closeDrawer();
+  }
+
   return (
-    <AppShell
-      navbar={{ width: 272, breakpoint: "sm", collapsed: { mobile: true } }}
-    >
-      <AppShell.Navbar className="workspace-sidebar" visibleFrom="sm">
+    <div className="min-h-dvh md:pl-[272px]">
+      <aside className="fixed inset-y-0 left-0 hidden w-[272px] border-r border-[var(--line)] bg-[var(--sidebar)] md:block">
         <PageNavigation {...navigationProps} />
-      </AppShell.Navbar>
-      <Drawer
-        title="Workspace navigation"
-        opened={workspace.drawerOpen}
-        onClose={workspace.closeDrawer}
-        classNames={{
-          content: "workspace-drawer",
-          body: "workspace-drawer-body",
+      </aside>
+      <dialog
+        ref={drawerRef}
+        aria-label="Workspace navigation"
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[300px] max-w-full border-0 bg-[var(--sidebar)] text-[var(--ink)] backdrop:bg-black/35"
+        onCancel={(event) => {
+          event.preventDefault();
+          closeNavigation();
         }}
-        size={300}
-        returnFocus={workspace.newPageId === undefined}
+        onPointerDown={(event) => {
+          if (event.target === event.currentTarget) closeNavigation();
+        }}
       >
-        <PageNavigation {...navigationProps} />
-      </Drawer>
-      <AppShell.Main className="workspace-main">
+        <div className="flex h-full min-h-0 flex-col">
+          <header className="flex shrink-0 items-center justify-between px-4 py-3 text-sm font-semibold">
+            <span>Workspace navigation</span>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Close workspace navigation"
+              onClick={closeNavigation}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </header>
+          <div className="min-h-0 flex-1">
+            {drawerOpen && (
+              <PageNavigation
+                {...navigationProps}
+                onSelect={(id) => {
+                  closeNavigation();
+                  workspace.selectPage(id);
+                }}
+                onCreate={(parentId) => {
+                  closeNavigation();
+                  workspace.createPage(parentId);
+                }}
+              />
+            )}
+          </div>
+        </div>
+      </dialog>
+      <main className="min-w-0">
         <WorkspaceBar
           path={workspace.path}
           activeId={workspace.activeId}
@@ -97,7 +151,7 @@ export function Workspace({
             </button>
           )}
         </section>
-      </AppShell.Main>
-    </AppShell>
+      </main>
+    </div>
   );
 }
