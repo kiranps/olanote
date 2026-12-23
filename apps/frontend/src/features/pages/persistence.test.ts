@@ -50,6 +50,7 @@ function fixture() {
       move: async () => {},
       delete: async () => {},
     },
+    sync: async () => {},
     dispose: () => {},
   };
   storage = new PageStorage(
