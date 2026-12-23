@@ -1,6 +1,6 @@
 import type { Page } from "./types";
 
-export const pageTreeRootId = "workspace-root";
+export const pageTreeRootId = "pages-root";
 
 export type PageMove = {
   pages: Page[];
@@ -59,7 +59,10 @@ export function movePageInTree(
   const siblingIds = siblings.map((page) => page.id);
   const movedIds = new Set(siblingIds);
   return {
-    pages: [...pages.filter((page) => !movedIds.has(page.id)), ...siblings],
+    pages: [
+      ...pages.filter((page) => !movedIds.has(page.id)),
+      ...siblings.map((page, index) => ({ ...page, sortOrder: index + 1 })),
+    ],
     siblingIds,
   };
 }

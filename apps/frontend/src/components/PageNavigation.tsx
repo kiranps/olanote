@@ -6,13 +6,13 @@ import {
   syncDataLoaderFeature,
 } from "@headless-tree/core";
 import { useTree } from "@headless-tree/react";
-import { type Dispatch, type SetStateAction, useEffect, useMemo } from "react";
 import { Plus } from "lucide-react";
+import { type Dispatch, type SetStateAction, useEffect, useMemo } from "react";
 import {
   buildPageTree,
   pageTreeRootId as root,
-} from "../features/workspace/page-tree";
-import type { Page } from "../features/workspace/types";
+} from "../features/pages/page-tree";
+import type { Page } from "../features/pages/types";
 import { PageTreeRow } from "./PageTreeRow";
 
 const indent = 14;

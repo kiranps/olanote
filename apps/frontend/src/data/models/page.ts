@@ -26,3 +26,5 @@ export const pages = sqliteTable(
     ),
   ],
 );
+
+export type Page = typeof pages.$inferSelect;

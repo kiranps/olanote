@@ -1,33 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
-import type { WorkspaceRepository } from "../data/repositories/workspace.repo";
-import {
-  type StorageState,
-  WorkspaceStorage,
-} from "../features/workspace/persistence";
-import type { WorkspaceChange } from "../features/workspace/types";
+import type { DatabaseConnection } from "../data/db";
+import { PageStorage, type StorageState } from "../features/pages/persistence";
+import type { PageChange } from "../features/pages/types";
 
-export function useWorkspaceStorage() {
+export function usePageStorage() {
   const queryClient = useQueryClient();
   const id = useId();
-  const [queryKey] = useState(() => ["workspace", id] as const);
-  const [storage, setStorage] = useState<WorkspaceStorage>();
+  const [queryKey] = useState(() => ["pages", id] as const);
+  const [storage, setStorage] = useState<PageStorage>();
 
   const { mutateAsync: persist } = useMutation({
     mutationFn: ({
       client,
       change,
     }: {
-      client: Pick<WorkspaceRepository, "save">;
-      change: WorkspaceChange;
-    }) => client.save(change),
+      client: DatabaseConnection["pages"];
+      change: PageChange;
+    }) => persistPageChange(client, change),
     networkMode: "always",
     retry: false,
     gcTime: 0,
   });
 
   useEffect(() => {
-    const client = new WorkspaceStorage(
+    const client = new PageStorage(
       (state) => queryClient.setQueryData(queryKey, state),
       (client, change) => persist({ client, change }),
     );
@@ -41,7 +38,7 @@ export function useWorkspaceStorage() {
   const query = useQuery({
     queryKey,
     queryFn: () => {
-      if (!storage) throw new Error("Workspace storage is unavailable.");
+      if (!storage) throw new Error("Page storage is unavailable.");
       return storage.load();
     },
     enabled: storage !== undefined,
@@ -65,6 +62,38 @@ export function useWorkspaceStorage() {
       if (storageState.state === "ready") storage?.retry();
       else void query.refetch();
     },
-    save: (change: WorkspaceChange) => storage?.save(change),
+    save: (change: PageChange) => storage?.save(change),
   };
+}
+
+async function persistPageChange(
+  client: DatabaseConnection["pages"],
+  change: PageChange,
+) {
+  switch (change.type) {
+    case "create":
+      await client.create(change.page);
+      break;
+    case "delete":
+      await client.delete(change.id);
+      break;
+    case "move":
+      await client.move(change.id, change.parentId, change.siblingIds);
+      break;
+    case "rename":
+      await client.update(
+        change.id,
+        { title: change.title },
+        { title: change.previous },
+      );
+      break;
+    case "edit":
+      await client.update(
+        change.id,
+        { document: change.document },
+        { document: change.previous ?? [] },
+      );
+      break;
+  }
+  return client.list();
 }

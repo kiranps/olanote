@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { DatabaseConnection } from "../../data/db";
-import { type StorageState, WorkspaceStorage } from "./persistence";
-import type { WorkspaceChange, WorkspaceData } from "./types";
+import { PageStorage, type StorageState } from "./persistence";
+import type { Page, PageChange } from "./types";
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-let storage: WorkspaceStorage;
+let storage: PageStorage;
 
 beforeEach(() => {
   Object.defineProperty(globalThis, "window", {
@@ -20,8 +20,8 @@ afterEach(() => {
   else Reflect.deleteProperty(globalThis, "window");
 });
 
-function snapshot(title: string): WorkspaceData {
-  return { pages: [{ id: "page", parentId: null, title }], documents: {} };
+function snapshot(title: string): Page[] {
+  return [{ id: "page", parentId: null, title, document: [], sortOrder: 1 }];
 }
 
 function deferred<T>() {
@@ -37,27 +37,31 @@ function deferred<T>() {
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 function fixture() {
-  const writes: WorkspaceChange[] = [];
-  const requests: ReturnType<typeof deferred<WorkspaceData>>[] = [];
+  const writes: PageChange[] = [];
+  const requests: ReturnType<typeof deferred<Page[]>>[] = [];
   const result = snapshot("Original");
   let state: StorageState = { state: "loading" };
   const client: DatabaseConnection = {
-    workspace: {
-      load: async () => result,
-      save: (change) => {
-        writes.push(change);
-        const request = deferred<WorkspaceData>();
-        requests.push(request);
-        return request.promise;
-      },
+    pages: {
+      list: async () => result,
+      get: async () => undefined,
+      create: async () => {},
+      update: async () => {},
+      move: async () => {},
+      delete: async () => {},
     },
     dispose: () => {},
   };
-  storage = new WorkspaceStorage(
+  storage = new PageStorage(
     (next) => {
       state = next;
     },
-    (client, change) => client.save(change),
+    (_client, change) => {
+      writes.push(change);
+      const request = deferred<Page[]>();
+      requests.push(request);
+      return request.promise;
+    },
     () => client,
   );
   return {
@@ -69,14 +73,14 @@ function fixture() {
   };
 }
 
-const rename = (previous: string, title: string): WorkspaceChange => ({
+const rename = (previous: string, title: string): PageChange => ({
   type: "rename",
   id: "page",
   previous,
   title,
 });
 
-test("persists changes in order and updates the workspace after the queue drains", async () => {
+test("persists changes in order and updates pages after the queue drains", async () => {
   const f = fixture();
   await storage.load();
   storage.save(rename("Original", "First"));
@@ -95,7 +99,7 @@ test("persists changes in order and updates the workspace after the queue drains
   expect(f.state).toMatchObject({
     state: "ready",
     save: "saved",
-    workspace: snapshot("Second"),
+    pages: snapshot("Second"),
   });
 });
 
@@ -139,4 +143,23 @@ test("flushes pending writes before resolving", async () => {
   f.requests[0]?.resolve(snapshot("First"));
   await flush;
   expect(flushed).toBe(true);
+});
+
+test("coalesces delayed document edits and flushes the latest document", async () => {
+  const f = fixture();
+  await storage.load();
+  const first = [{ type: "paragraph" as const, content: "First" }];
+  const second = [{ type: "paragraph" as const, content: "Second" }];
+  storage.save({ type: "edit", id: "page", document: first, previous: [] });
+  storage.save({ type: "edit", id: "page", document: second, previous: first });
+  expect(f.writes).toEqual([]);
+  const flush = storage.flush();
+  expect(f.writes).toEqual([
+    { type: "edit", id: "page", document: second, previous: [] },
+  ]);
+  f.requests[0]?.resolve(
+    snapshot("Original").map((page) => ({ ...page, document: second })),
+  );
+  await flush;
+  expect(f.state).toMatchObject({ save: "saved" });
 });

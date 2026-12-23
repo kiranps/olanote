@@ -1,6 +1,6 @@
 import { Menu } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Page } from "../features/workspace/types";
+import type { Page } from "../features/pages/types";
 import { Breadcrumbs } from "./Breadcrumbs";
 
 type WorkspaceBarProps = {

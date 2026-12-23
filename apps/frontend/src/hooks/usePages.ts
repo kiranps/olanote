@@ -5,27 +5,28 @@ import {
   getPagePath,
   getPageSubtreeIds,
   movePageInTree,
-} from "../features/workspace/page-tree";
+} from "../features/pages/page-tree";
 import {
+  type Page,
+  type PageChange,
   welcomePageId,
-  type WorkspaceChange,
-  type WorkspaceData,
-} from "../features/workspace/types";
+} from "../features/pages/types";
 
 const untitled = "Untitled";
 
-type UseWorkspaceOptions = {
-  initial: WorkspaceData;
-  save: (change: WorkspaceChange) => void;
+type UsePagesOptions = {
+  initial: Page[];
+  save: (change: PageChange) => void;
 };
 
-export function useWorkspace({ initial, save }: UseWorkspaceOptions) {
-  const [pages, setPages] = useState(initial.pages);
-  const [documents, setDocuments] = useState(initial.documents);
-  const documentsRef = useRef(initial.documents);
-  const [activeId, setActiveId] = useState(() =>
-    getFirstRootPageId(initial.pages),
-  );
+export function usePages({ initial, save }: UsePagesOptions) {
+  const [pages, setPages] = useState(initial);
+  const pagesRef = useRef(initial);
+  function updatePages(next: Page[]) {
+    pagesRef.current = next;
+    setPages(next);
+  }
+  const [activeId, setActiveId] = useState(() => getFirstRootPageId(initial));
   const [expandedItems, setExpandedItems] = useState([welcomePageId]);
   const [newPageId, setNewPageId] = useState<string>();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -50,8 +51,15 @@ export function useWorkspace({ initial, save }: UseWorkspaceOptions) {
   function createPage(parentId: string | null) {
     const id = crypto.randomUUID();
     if (parentId !== null) revealParents(parentId, true);
-    const page = { id, parentId, title: untitled };
-    setPages((current) => [...current, page]);
+    const page: Page = {
+      id,
+      parentId,
+      title: untitled,
+      document: [],
+      sortOrder:
+        Math.max(0, ...pagesRef.current.map((page) => page.sortOrder)) + 1,
+    };
+    updatePages([...pagesRef.current, page]);
     save({ type: "create", page });
     setActiveId(id);
     setNewPageId(id);
@@ -65,23 +73,29 @@ export function useWorkspace({ initial, save }: UseWorkspaceOptions) {
   ) {
     if (previous === undefined) return;
     if (newPageId === id) setNewPageId(undefined);
-    setPages((current) =>
-      current.map((page) => (page.id === id ? { ...page, title } : page)),
+    updatePages(
+      pagesRef.current.map((page) =>
+        page.id === id ? { ...page, title } : page,
+      ),
     );
     save({ type: "rename", id, title, previous });
   }
 
   function editPage(id: string, document: PageDocument) {
-    const previous = documentsRef.current[id];
-    documentsRef.current = { ...documentsRef.current, [id]: document };
-    setDocuments(documentsRef.current);
+    const previous = pagesRef.current.find((page) => page.id === id)?.document;
+    if (!previous) return;
+    updatePages(
+      pagesRef.current.map((page) =>
+        page.id === id ? { ...page, document } : page,
+      ),
+    );
     save({ type: "edit", id, document, previous });
   }
 
   function movePage(id: string, parentId: string | null, index?: number) {
-    const moved = movePageInTree(pages, id, parentId, index);
+    const moved = movePageInTree(pagesRef.current, id, parentId, index);
     if (!moved) return;
-    setPages(moved.pages);
+    updatePages(moved.pages);
     if (parentId) revealParents(parentId, true);
     save({ type: "move", id, parentId, siblingIds: moved.siblingIds });
   }
@@ -95,12 +109,8 @@ export function useWorkspace({ initial, save }: UseWorkspaceOptions) {
         ? `Delete “${page.title}” and its ${removed.size - 1} subpages permanently?`
         : `Delete “${page.title}” permanently?`;
     if (!window.confirm(message)) return;
-    const remaining = pages.filter((page) => !removed.has(page.id));
-    setPages(remaining);
-    documentsRef.current = Object.fromEntries(
-      Object.entries(documentsRef.current).filter(([id]) => !removed.has(id)),
-    );
-    setDocuments(documentsRef.current);
+    const remaining = pagesRef.current.filter((page) => !removed.has(page.id));
+    updatePages(remaining);
     setExpandedItems((current) => current.filter((id) => !removed.has(id)));
     if (activeId && removed.has(activeId)) {
       setActiveId(page.parentId ?? getFirstRootPageId(remaining));
@@ -120,7 +130,6 @@ export function useWorkspace({ initial, save }: UseWorkspaceOptions) {
 
   return {
     pages,
-    documents,
     activeId,
     activePage,
     path,

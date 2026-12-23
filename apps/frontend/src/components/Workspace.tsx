@@ -1,20 +1,17 @@
-import type { ReactNode } from "react";
 import { AppShell, Drawer } from "@mantine/core";
-import { useWorkspace } from "../hooks/useWorkspace";
-import type {
-  WorkspaceChange,
-  WorkspaceData,
-} from "../features/workspace/types";
+import type { ReactNode } from "react";
+import type { Page, PageChange } from "../features/pages/types";
+import { usePages } from "../hooks/usePages";
 import { PageEditor } from "./PageEditor";
 import { PageNavigation } from "./PageNavigation";
 import { PageTitle } from "./PageTitle";
 import { WorkspaceBar } from "./WorkspaceBar";
 
 type WorkspaceProps = {
-  initial: WorkspaceData;
+  initial: Page[];
   accountControls: ReactNode;
   notice?: ReactNode;
-  save: (change: WorkspaceChange) => void;
+  save: (change: PageChange) => void;
 };
 
 export function Workspace({
@@ -23,7 +20,7 @@ export function Workspace({
   notice,
   save,
 }: WorkspaceProps) {
-  const workspace = useWorkspace({ initial, save });
+  const workspace = usePages({ initial, save });
   const activePage = workspace.activePage;
   const navigationProps = {
     pages: workspace.pages,
@@ -82,7 +79,9 @@ export function Workspace({
               </h1>
               <PageEditor
                 key={workspace.activeId}
-                initialContent={workspace.documents[activePage.id]}
+                initialContent={
+                  activePage.document.length ? activePage.document : undefined
+                }
                 onChange={(document) =>
                   workspace.editPage(activePage.id, document)
                 }

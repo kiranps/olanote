@@ -1,8 +1,8 @@
-import type { WorkspaceChange } from "./types";
+import type { PageChange } from "./types";
 
 export function appendChange(
-  queue: WorkspaceChange[],
-  change: WorkspaceChange,
+  queue: PageChange[],
+  change: PageChange,
   protectingFirst: boolean,
 ) {
   const last = queue.at(-1);

@@ -1,7 +1,7 @@
 import { drizzle, SQLocalDrizzle } from "sqlocal/drizzle";
-import { initialPages } from "../../features/workspace/types";
-import { pages } from "../models/workspace";
-import { WorkspaceRepository } from "../repositories/workspace.repo";
+import { initialPages } from "../../features/pages/types";
+import { pages } from "../models/page";
+import { PageRepository } from "../repositories/page.repo";
 import journal from "./migrations/meta/_journal.json";
 
 export async function migrate(
@@ -25,17 +25,7 @@ export async function migrate(
       }
       if (entry.idx === 0) {
         const db = drizzle(client.driver);
-        await tx.query(
-          db
-            .insert(pages)
-            .values(
-              initialPages.map((page, index) => ({
-                ...page,
-                sortOrder: index + 1,
-              })),
-            )
-            .toSQL(),
-        );
+        await tx.query(db.insert(pages).values(initialPages).toSQL());
       }
       await tx.sql`INSERT INTO __drizzle_migrations (created_at) VALUES (${entry.when})`;
     }
@@ -43,7 +33,10 @@ export async function migrate(
 }
 
 export type DatabaseConnection = {
-  workspace: Pick<WorkspaceRepository, "load" | "save">;
+  pages: Pick<
+    PageRepository,
+    "list" | "get" | "create" | "update" | "move" | "delete"
+  >;
   dispose(): void;
 };
 
@@ -58,9 +51,9 @@ export function openDatabase(): DatabaseConnection {
     import: "default",
   });
   const ready = migrate(client, migrations);
-  const repository = new WorkspaceRepository(client, ready);
+  const repository = new PageRepository(client, ready);
   return {
-    workspace: repository,
+    pages: repository,
     dispose: () => {
       void ready
         .catch(() => {})

@@ -1,4 +1,4 @@
-import { MantineProvider, type CSSVariablesResolver } from "@mantine/core";
+import { type CSSVariablesResolver, MantineProvider } from "@mantine/core";
 import "@mantine/core/styles.css";
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
@@ -8,7 +8,7 @@ import { StorageStartup } from "./components/StorageStartup";
 import { Workspace } from "./components/Workspace";
 import type { Account } from "./features/auth/session";
 import { useAuth } from "./hooks/useAuth";
-import { useWorkspaceStorage } from "./hooks/useWorkspaceStorage";
+import { usePageStorage } from "./hooks/usePageStorage";
 import "./index.css";
 
 const themeVariables: CSSVariablesResolver = () => ({
@@ -44,8 +44,7 @@ function AuthenticatedWorkspace({
   account: Account;
   onLogout: () => void;
 }) {
-  const { storageState, storageError, retry, save, flush } =
-    useWorkspaceStorage();
+  const { storageState, storageError, retry, save, flush } = usePageStorage();
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState<string>();
   const saveError =
@@ -74,7 +73,7 @@ function AuthenticatedWorkspace({
       <div inert={loggingOut}>
         {storageState.state === "ready" ? (
           <Workspace
-            initial={storageState.workspace}
+            initial={storageState.pages}
             accountControls={
               <AccountMenu
                 username={account.username}
