@@ -86,8 +86,9 @@ function AuthenticatedWorkspace({
               <>
                 <button
                   type="button"
-                  className="icon-button"
-                  aria-label="Sync workspace"
+                  className="subpage-button sync-button"
+                  aria-label={syncing ? "Syncing workspace" : "Sync workspace"}
+                  aria-busy={syncing}
                   title="Sync workspace"
                   disabled={syncing || loggingOut}
                   onClick={() =>
@@ -97,10 +98,13 @@ function AuthenticatedWorkspace({
                   }
                 >
                   <RefreshCw
-                    size={18}
+                    size={15}
                     className={syncing ? "login-spinner" : undefined}
                     aria-hidden="true"
                   />
+                  <span aria-live="polite">
+                    {syncing ? "Syncing…" : "Sync"}
+                  </span>
                 </button>
                 <AccountMenu
                   username={account.username}
@@ -136,14 +140,14 @@ function AuthenticatedWorkspace({
           />
         )}
       </div>
-      {(loggingOut || syncing) && (
+      {loggingOut && (
         <div className="logout-overlay" role="status" aria-live="polite">
           <LoaderCircle
             size={22}
             className="login-spinner"
             aria-hidden="true"
           />
-          <span>Synchronizing…</span>
+          <span>Signing out…</span>
         </div>
       )}
     </>

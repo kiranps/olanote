@@ -256,6 +256,14 @@ button:focus-visible,
   background: var(--sidebar);
 }
 
+.sync-button:disabled {
+  cursor: default;
+}
+
+.sync-button:disabled:hover {
+  background: transparent;
+}
+
 .mobile-navigation-button {
   display: none;
   width: 34px;
