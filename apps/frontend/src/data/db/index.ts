@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/sqlite-proxy";
 import {
+  type GcsSyncOptions,
   createRemoteSync,
   createSQLiteSyncClient,
   initializeSync,
@@ -12,7 +13,7 @@ export type DatabaseConnection = {
     PageRepository,
     "list" | "get" | "create" | "update" | "move" | "delete"
   >;
-  sync(endpoint?: string): Promise<void>;
+  sync(options: GcsSyncOptions): Promise<void>;
   clear(): Promise<void>;
   dispose(): Promise<void>;
 };

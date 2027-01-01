@@ -3,6 +3,7 @@ import {
   clearOpfsStorage,
   openDatabase,
 } from "../../data/db";
+import type { GcsSyncOptions } from "../../lib/sqlite_sync";
 import { appendChange } from "./change-queue";
 import type { Page, PageChange } from "./types";
 
@@ -76,12 +77,12 @@ export class PageStorage {
     }
   }
 
-  async sync(endpoint: string): Promise<void> {
+  async sync(options: GcsSyncOptions): Promise<void> {
     await this.flush();
     const client = this.#client;
     if (!client || this.#disposed)
       throw new Error("Page storage is unavailable.");
-    await client.sync(endpoint);
+    await client.sync(options);
     const pages = await client.pages.list();
     if (this.#disposed) throw new Error("Page storage was closed.");
     this.#pages = pages;

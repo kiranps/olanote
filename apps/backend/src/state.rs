@@ -3,20 +3,25 @@ use axum::{
     body::Bytes,
     http::{Extensions, HeaderMap, HeaderValue, header},
 };
-use google_cloud_auth::credentials::{self, CacheableResource, CredentialsProvider, EntityTag};
+use google_cloud_auth::{
+    credentials::{self, CacheableResource, CredentialsProvider, EntityTag},
+    signer::{Signer, SigningProvider},
+};
 use google_cloud_storage::client::Storage;
 use std::{env, path::PathBuf, sync::Arc, time::Duration};
 use tokio::sync::Mutex;
 
 pub struct AppState {
     storage: Storage,
-    bucket: String,
+    pub bucket: String,
+    pub signer: Signer,
+    pub storage_endpoint: Option<String>,
     pub extension: PathBuf,
     pub user: String,
     pub lock: Mutex<()>,
 }
 
-pub struct DatabaseObject {
+pub struct StoredObject {
     pub generation: i64,
     pub bytes: Option<Vec<u8>>,
 }
@@ -56,6 +61,27 @@ impl CredentialsProvider for StaticTokenCredentials {
     }
 }
 
+#[derive(Debug)]
+struct LocalSigningProvider;
+
+impl SigningProvider for LocalSigningProvider {
+    async fn client_email(&self) -> google_cloud_auth::signer::Result<String> {
+        Ok("local@emulator.invalid".to_owned())
+    }
+
+    async fn sign(&self, _content: &[u8]) -> google_cloud_auth::signer::Result<Bytes> {
+        Ok(Bytes::from_static(b"local-emulator-signature"))
+    }
+}
+
+pub fn is_precondition_failed(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<google_cloud_storage::Error>()
+            .is_some_and(|gcs| gcs.http_status_code() == Some(412))
+    })
+}
+
 impl AppState {
     pub async fn from_env() -> Result<Arc<Self>> {
         let user = env::var("OLANOTE_USER").unwrap_or_else(|_| "kiran".into());
@@ -92,26 +118,37 @@ impl AppState {
             .build()
             .await
             .context("Initialize Google Cloud Storage client")?;
+        let signer = if emulator.is_some() {
+            credentials::Builder::default()
+                .build_signer()
+                .unwrap_or_else(|_| Signer::from(LocalSigningProvider))
+        } else {
+            credentials::Builder::default()
+                .build_signer()
+                .context("Initialize Google Cloud Storage URL signer")?
+        };
         let bucket = env::var("GCS_BUCKET").unwrap_or_else(|_| "selfhostzero".into());
         Ok(Arc::new(Self {
             storage,
             bucket: format!("projects/_/buckets/{bucket}"),
+            signer,
+            storage_endpoint: emulator,
             extension,
             user,
             lock: Mutex::new(()),
         }))
     }
 
-    pub async fn download_database(&self, username: &str) -> Result<DatabaseObject> {
+    pub async fn read_object(&self, object: &str) -> Result<StoredObject> {
         let mut response = match self
             .storage
-            .read_object(&self.bucket, database_object(username))
+            .read_object(&self.bucket, object)
             .send()
             .await
         {
             Ok(response) => response,
             Err(error) if error.http_status_code() == Some(404) => {
-                return Ok(DatabaseObject {
+                return Ok(StoredObject {
                     generation: 0,
                     bytes: None,
                 });
@@ -126,31 +163,29 @@ impl AppState {
         while let Some(chunk) = response.next().await.transpose()? {
             bytes.extend_from_slice(&chunk);
         }
-        Ok(DatabaseObject {
+        Ok(StoredObject {
             generation,
             bytes: Some(bytes),
         })
     }
 
-    pub async fn upload_database(
+    pub async fn write_object(
         &self,
-        username: &str,
+        object: &str,
         generation: i64,
+        content_type: &str,
         file: Vec<u8>,
-    ) -> Result<()> {
-        self.storage
-            .write_object(&self.bucket, database_object(username), Bytes::from(file))
+    ) -> Result<i64> {
+        let uploaded = self
+            .storage
+            .write_object(&self.bucket, object, Bytes::from(file))
             .set_if_generation_match(generation)
-            .set_content_type("application/octet-stream")
+            .set_content_type(content_type)
             // Buffered uploads compute checksums before sending the multipart body.
             .send_buffered()
             .await?;
-        Ok(())
+        Ok(uploaded.generation)
     }
-}
-
-fn database_object(username: &str) -> String {
-    format!("user/{username}/apps/olanote/olanote.sqlite3")
 }
 
 #[cfg(test)]
@@ -171,6 +206,8 @@ mod tests {
 
     #[tokio::test]
     async fn sdk_authenticates_and_preserves_generation_preconditions() -> Result<()> {
+        let object = "user/kiran/apps/olanote/litestream/manifest.json";
+        let missing_object = "user/missing/apps/olanote/litestream/manifest.json";
         let token_requests = Arc::new(AtomicUsize::new(0));
         let mock = Router::new()
             .route(
@@ -193,34 +230,34 @@ mod tests {
             .route(
                 "/storage/v1/b/selfhostzero/o/{object}",
                 get(
-                    |headers: HeaderMap,
-                     Path(object): Path<String>,
-                     Query(query): Query<HashMap<String, String>>| async move {
+                    move |headers: HeaderMap,
+                          Path(path_object): Path<String>,
+                          Query(query): Query<HashMap<String, String>>| async move {
                         assert_eq!(headers["authorization"], "Bearer test-token");
                         assert_eq!(query["alt"], "media");
-                        if object == database_object("missing") {
+                        if path_object == missing_object {
                             return StatusCode::NOT_FOUND.into_response();
                         }
-                        assert_eq!(object, database_object("kiran"));
-                        ([("x-goog-generation", "123")], b"database".as_slice()).into_response()
+                        assert_eq!(path_object, object);
+                        ([("x-goog-generation", "123")], b"manifest".as_slice()).into_response()
                     },
                 ),
             )
             .route(
                 "/upload/storage/v1/b/selfhostzero/o",
                 post(
-                    |headers: HeaderMap,
-                     Query(query): Query<HashMap<String, String>>,
-                     body: Bytes| async move {
+                    move |headers: HeaderMap,
+                          Query(query): Query<HashMap<String, String>>,
+                          body: Bytes| async move {
                         assert_eq!(headers["authorization"], "Bearer test-token");
-                        assert_eq!(query["name"], database_object("kiran"));
+                        assert_eq!(query["name"], object);
                         assert_eq!(query["ifGenerationMatch"], "123");
                         assert!(
                             body.windows(b"updated".len())
                                 .any(|part| part == b"updated")
                         );
                         Json(json!({
-                            "name": database_object("kiran"),
+                            "name": object,
                             "bucket": "selfhostzero",
                             "generation": "124"
                         }))
@@ -244,17 +281,25 @@ mod tests {
         let state = AppState {
             storage,
             bucket: "projects/_/buckets/selfhostzero".into(),
+            signer: Signer::from(LocalSigningProvider),
+            storage_endpoint: Some(endpoint),
             extension: PathBuf::new(),
             user: "kiran".into(),
             lock: Mutex::new(()),
         };
-        let downloaded = state.download_database("kiran").await?;
+        let downloaded = state.read_object(object).await?;
         assert_eq!(downloaded.generation, 123);
-        assert_eq!(downloaded.bytes.as_deref(), Some(b"database".as_slice()));
-        state
-            .upload_database("kiran", downloaded.generation, b"updated".to_vec())
+        assert_eq!(downloaded.bytes.as_deref(), Some(b"manifest".as_slice()));
+        let new_generation = state
+            .write_object(
+                object,
+                downloaded.generation,
+                "application/json",
+                b"updated".to_vec(),
+            )
             .await?;
-        let missing = state.download_database("missing").await?;
+        assert_eq!(new_generation, 124);
+        let missing = state.read_object(missing_object).await?;
         assert_eq!(missing.generation, 0);
         assert!(missing.bytes.is_none());
         assert_eq!(token_requests.load(Ordering::SeqCst), 1);

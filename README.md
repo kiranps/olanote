@@ -59,8 +59,14 @@ Use Bun 1.4.5 for dependency management and tests, and Node.js 24 LTS for Vite.
 
 The frontend syncs on login, on opening a remembered session, from the navbar
 sync button, and before logout. A failed sync keeps the workspace open so the
-user can retry. The Rust service exposes `POST /sync?username=kiran&since=0`
-and exchanges binary SQLite Sync payloads with the browser.
+user can retry. Instead of syncing through a `/sync` endpoint, the Rust service
+exposes an unauthenticated `POST /storage/presign` endpoint that issues signed
+GCS URLs, and the browser performs incremental Litestream-style sync directly
+against GCS:
+
+- `gs://<bucket>/user/<username>/apps/olanote/litestream/manifest.json`
+- `snapshots/<version>.bin.gz` (compacted every 10 deltas)
+- `deltas/<version>-<version>.bin.gz` (immutable incremental `cloudsync` payloads)
 
 Install the native [SQLite Sync extension](https://github.com/sqliteai/sqlite-sync/releases)
 version 1.2.4 and configure the backend from the repository root:
@@ -74,23 +80,18 @@ The download script targets Linux x86-64. The extension needs OpenSSL 3
 shared libraries available to the host loader. On NixOS, set `LD_LIBRARY_PATH`
 in `apps/backend/.env` to the OpenSSL library directory.
 
-Start the fake GCS server with `scripts/start-gcs.sh`. This creates the configured
-bucket if needed. Then run `just start_backend` and `just start_frontend_dev` in
+Start the fake GCS server with `scripts/start-gcs.sh` (port `4443`). Then run
+`just start_frontend_dev` (which runs the Vite dev server on `3000` and the
+CORS-enabled GCS emulator proxy on `localhost:4444`) and `just start_backend` in
 separate terminals.
 Just loads `apps/backend/.env` before starting the Rust process on the host at
-`127.0.0.1:3001`. The local frontend connects directly to that backend.
-Configure the native library path, GCS bucket, emulator endpoint, and optional
-GCS access token in that file.
-Both development and production use the `selfhostzero` bucket and the official
-Google Cloud Storage Rust client. The local configuration sets
-`STORAGE_EMULATOR_HOST` to use the emulator with anonymous credentials. In
-production, the SDK uses Application Default Credentials to obtain and refresh
-OAuth access tokens for the Cloud Run runtime service account.
-The object path is `gs://<bucket>/user/<username>/apps/olanote/olanote.sqlite3`.
-The backend uses `OLANOTE_USER` (default `kiran`) as the configured local
-development account and relies on the app's current local-only login.
-Production deployment requires server-side user authentication and routing
-`/sync` to the Rust service.
+`127.0.0.1:3001` with `STORAGE_EMULATOR_HOST=http://127.0.0.1:4444`, so both
+the frontend and backend remain unaware of the local emulator.
+
+In production, leave `STORAGE_EMULATOR_HOST` unset and configure a GCS bucket
+CORS policy allowing `GET`, `PUT`, and `OPTIONS` from the frontend origin with
+`Content-Type` and `x-goog-if-generation-match` allowed and `x-goog-generation`
+exposed in `responseHeader`.
 
 ## MCP server
 

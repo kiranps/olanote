@@ -1,7 +1,12 @@
 import type { ClientConfig } from "sqlocal";
 import { SQLocalDrizzle } from "sqlocal/drizzle";
 
-export { createRemoteSync, syncRemote } from "./sync";
+export {
+  createRemoteSync,
+  getBackendBaseUrl,
+  syncWithGcs,
+  type GcsSyncOptions,
+} from "./gcs-sync";
 
 export function createSQLiteSyncClient(
   config: Omit<ClientConfig, "processor">,

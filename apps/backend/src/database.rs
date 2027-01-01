@@ -1,9 +1,15 @@
-use crate::state::AppState;
+use crate::{
+    litestream::{
+        MANIFEST_KEY, MAX_RETRIES, Manifest, SNAPSHOT_INTERVAL, VersionedKey, delta_key,
+        encode_manifest, gunzip, gzip, object_name, parse_manifest, snapshot_key,
+    },
+    state::{AppState, is_precondition_failed},
+};
 use anyhow::{Result, bail};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{fmt, path::Path};
+use std::fmt;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -26,7 +32,7 @@ pub struct PageMetadata {
     pub has_children: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct CreatePageInput {
     pub id: Option<String>,
     pub parent_id: Option<String>,
@@ -35,7 +41,7 @@ pub struct CreatePageInput {
     pub sort_order: Option<i64>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct UpdatePageInput {
     pub parent_id: Option<Option<String>>,
     pub title: Option<String>,
@@ -102,7 +108,7 @@ impl From<std::io::Error> for PageError {
 }
 
 pub async fn list_pages(state: &AppState) -> Result<Vec<PageMetadata>, PageError> {
-    Ok(with_read_snapshot(state, list_pages_file)
+    Ok(with_read_snapshot(state, list_pages_conn)
         .await?
         .unwrap_or_default())
 }
@@ -110,7 +116,7 @@ pub async fn list_pages(state: &AppState) -> Result<Vec<PageMetadata>, PageError
 pub async fn get_page(state: &AppState, id: &str) -> Result<Page, PageError> {
     let id = id.to_owned();
     let lookup = id.clone();
-    let page = with_read_snapshot(state, move |path| get_page_file(path, &lookup)).await?;
+    let page = with_read_snapshot(state, move |db| get_page_conn(db, &lookup)).await?;
     page.ok_or_else(|| PageError::NotFound(format!("Page '{id}' was not found")))
 }
 
@@ -132,76 +138,275 @@ pub async fn delete_page(state: &AppState, id: &str, cascade: bool) -> Result<()
     mutate_database(state, move |tx| delete_page_tx(tx, &id, cascade)).await
 }
 
+async fn download_payloads(state: &AppState, manifest: &Manifest) -> Result<Vec<Vec<u8>>> {
+    let mut keys = Vec::with_capacity(1 + manifest.deltas.len());
+    keys.push(manifest.snapshot.key.as_str());
+    for delta in &manifest.deltas {
+        keys.push(delta.key.as_str());
+    }
+    let mut payloads = Vec::with_capacity(keys.len());
+    for key in keys {
+        let object = state.read_object(&object_name(&state.user, key)).await?;
+        let Some(bytes) = object.bytes else {
+            bail!("Missing Litestream object '{key}'");
+        };
+        payloads.push(gunzip(&bytes)?);
+    }
+    Ok(payloads)
+}
+
+fn apply_payloads(db: &mut Connection, payloads: &[Vec<u8>]) -> Result<()> {
+    let tx = db.transaction()?;
+    tx.execute_batch("PRAGMA defer_foreign_keys = ON;")?;
+    ensure_pages_schema(&tx)?;
+    for payload in payloads {
+        if !payload.is_empty() {
+            tx.query_row("SELECT cloudsync_payload_apply(?1)", [payload], |_| Ok(()))?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+fn encode_changes(db: &Connection, since: Option<i64>) -> Result<Vec<u8>> {
+    let payload: Option<Vec<u8>> = match since {
+        Some(since_version) => db.query_row(
+            "SELECT cloudsync_payload_encode(tbl, pk, col_name, col_value, col_version, db_version, site_id, cl, seq)
+             FROM cloudsync_changes
+             WHERE db_version > ?1 AND site_id = cloudsync_siteid()",
+            [since_version],
+            |row| row.get(0),
+        )?,
+        None => db.query_row(
+            "SELECT cloudsync_payload_encode(tbl, pk, col_name, col_value, col_version, db_version, site_id, cl, seq)
+             FROM cloudsync_changes",
+            [],
+            |row| row.get(0),
+        )?,
+    };
+    Ok(payload.unwrap_or_default())
+}
+
 async fn with_read_snapshot<T, F>(state: &AppState, operation: F) -> Result<Option<T>, PageError>
 where
     T: Send + 'static,
-    F: FnOnce(&Path) -> Result<T, PageError> + Send + 'static,
+    F: FnOnce(&Connection) -> Result<T, PageError> + Send + 'static,
 {
-    let object = state
-        .download_database(&state.user)
+    let manifest_obj = state
+        .read_object(&object_name(&state.user, MANIFEST_KEY))
         .await
         .map_err(PageError::internal)?;
-    let Some(bytes) = object.bytes else {
+    let Some(manifest_bytes) = manifest_obj.bytes else {
         return Ok(None);
     };
+    let manifest = parse_manifest(&manifest_bytes).map_err(PageError::internal)?;
+    let payloads = download_payloads(state, &manifest)
+        .await
+        .map_err(PageError::internal)?;
+    let extension = state.extension.clone();
     let result = tokio::task::spawn_blocking(move || -> Result<T, PageError> {
-        let directory = tempfile::tempdir()?;
-        let path = directory.path().join("olanote.sqlite3");
-        std::fs::write(&path, bytes)?;
-        operation(&path)
+        let mut db = open_database(&extension, ":memory:").map_err(PageError::internal)?;
+        apply_payloads(&mut db, &payloads).map_err(PageError::internal)?;
+        let value = operation(&db);
+        db.query_row("SELECT cloudsync_terminate()", [], |_| Ok(()))?;
+        db.close()
+            .map_err(|(_, error)| PageError::internal(error))?;
+        value
     })
     .await
     .map_err(PageError::internal)??;
     Ok(Some(result))
 }
 
+struct MutationArtifacts {
+    next_manifest: Manifest,
+    segment_key: String,
+    segment_bytes: Vec<u8>,
+    compact_snapshot: Option<(String, Vec<u8>)>,
+}
+
+async fn write_immutable_segment(
+    state: &AppState,
+    key: &str,
+    compressed_bytes: Vec<u8>,
+) -> Result<()> {
+    match state
+        .write_object(
+            &object_name(&state.user, key),
+            0,
+            "application/gzip",
+            compressed_bytes,
+        )
+        .await
+    {
+        Ok(_) => Ok(()),
+        Err(error) if is_precondition_failed(&error) => {
+            // Segment already exists (e.g. a retried attempt); treat as idempotent.
+            Ok(())
+        }
+        Err(error) => Err(error),
+    }
+}
+
 async fn mutate_database<T, F>(state: &AppState, operation: F) -> Result<T, PageError>
 where
     T: Send + 'static,
-    F: FnOnce(&Transaction) -> Result<T, PageError> + Send + 'static,
+    F: FnOnce(&Transaction) -> Result<T, PageError> + Clone + Send + 'static,
 {
     let _guard = state.lock.lock().await;
-    let object = state
-        .download_database(&state.user)
+    for _ in 0..MAX_RETRIES {
+        let manifest_obj = state
+            .read_object(&object_name(&state.user, MANIFEST_KEY))
+            .await
+            .map_err(PageError::internal)?;
+        let (generation, existing_manifest, payloads) = match manifest_obj.bytes {
+            Some(bytes) => {
+                let manifest = parse_manifest(&bytes).map_err(PageError::internal)?;
+                let payloads = download_payloads(state, &manifest)
+                    .await
+                    .map_err(PageError::internal)?;
+                (manifest_obj.generation, Some(manifest), payloads)
+            }
+            None => (0, None, Vec::new()),
+        };
+
+        let extension = state.extension.clone();
+        let op = operation.clone();
+        let existing_clone = existing_manifest.clone();
+        let (value, artifacts) = tokio::task::spawn_blocking(
+            move || -> Result<(T, MutationArtifacts), PageError> {
+                let mut db = open_database(&extension, ":memory:").map_err(PageError::internal)?;
+                apply_payloads(&mut db, &payloads).map_err(PageError::internal)?;
+                let before_version: i64 = db.query_row(
+                    "SELECT COALESCE(MAX(db_version), 0) FROM cloudsync_changes",
+                    [],
+                    |row| row.get(0),
+                )?;
+                let value = {
+                    let tx = db.transaction()?;
+                    tx.execute_batch("PRAGMA defer_foreign_keys = ON;")?;
+                    ensure_pages_schema(&tx)?;
+                    let value = op(&tx)?;
+                    tx.commit()?;
+                    value
+                };
+                let artifacts = match existing_clone {
+                    None => {
+                        let key = snapshot_key(0);
+                        let raw = encode_changes(&db, None).map_err(PageError::internal)?;
+                        let compressed = gzip(&raw).map_err(PageError::internal)?;
+                        let next_manifest = Manifest {
+                            version: 0,
+                            snapshot: VersionedKey {
+                                version: 0,
+                                key: key.clone(),
+                            },
+                            deltas: Vec::new(),
+                        };
+                        MutationArtifacts {
+                            next_manifest,
+                            segment_key: key,
+                            segment_bytes: compressed,
+                            compact_snapshot: None,
+                        }
+                    }
+                    Some(manifest) => {
+                        let next_version = manifest.version + 1;
+                        let key = delta_key(next_version);
+                        let raw = encode_changes(&db, Some(before_version))
+                            .map_err(PageError::internal)?;
+                        let compressed = gzip(&raw).map_err(PageError::internal)?;
+                        let mut deltas = manifest.deltas;
+                        deltas.push(VersionedKey {
+                            version: next_version,
+                            key: key.clone(),
+                        });
+                        let next_manifest = Manifest {
+                            version: next_version,
+                            snapshot: manifest.snapshot,
+                            deltas,
+                        };
+                        let compact_snapshot = if next_manifest.version
+                            - next_manifest.snapshot.version
+                            >= SNAPSHOT_INTERVAL
+                        {
+                            let snap_key = snapshot_key(next_version);
+                            let snap_raw =
+                                encode_changes(&db, None).map_err(PageError::internal)?;
+                            let snap_compressed = gzip(&snap_raw).map_err(PageError::internal)?;
+                            Some((snap_key, snap_compressed))
+                        } else {
+                            None
+                        };
+                        MutationArtifacts {
+                            next_manifest,
+                            segment_key: key,
+                            segment_bytes: compressed,
+                            compact_snapshot,
+                        }
+                    }
+                };
+                db.query_row("SELECT cloudsync_terminate()", [], |_| Ok(()))?;
+                db.close()
+                    .map_err(|(_, error)| PageError::internal(error))?;
+                Ok((value, artifacts))
+            },
+        )
         .await
-        .map_err(PageError::internal)?;
-    let generation = object.generation;
-    let database = object.bytes;
-    let extension = state.extension.clone();
-    let (result, file) = tokio::task::spawn_blocking(move || -> Result<(T, Vec<u8>), PageError> {
-        let directory = tempfile::tempdir()?;
-        let path = directory.path().join("olanote.sqlite3");
-        if let Some(database) = database {
-            std::fs::write(&path, database)?;
+        .map_err(PageError::internal)??;
+
+        write_immutable_segment(state, &artifacts.segment_key, artifacts.segment_bytes)
+            .await
+            .map_err(PageError::internal)?;
+
+        let manifest_bytes =
+            encode_manifest(&artifacts.next_manifest).map_err(PageError::internal)?;
+        let new_generation = match state
+            .write_object(
+                &object_name(&state.user, MANIFEST_KEY),
+                generation,
+                "application/json",
+                manifest_bytes,
+            )
+            .await
+        {
+            Ok(new_generation) => new_generation,
+            Err(error) if is_precondition_failed(&error) => continue,
+            Err(error) => return Err(PageError::internal(error)),
+        };
+
+        if let Some((snap_key, snap_bytes)) = artifacts.compact_snapshot {
+            write_immutable_segment(state, &snap_key, snap_bytes)
+                .await
+                .map_err(PageError::internal)?;
+            let compacted = Manifest {
+                version: artifacts.next_manifest.version,
+                snapshot: VersionedKey {
+                    version: artifacts.next_manifest.version,
+                    key: snap_key,
+                },
+                deltas: Vec::new(),
+            };
+            let compacted_bytes = encode_manifest(&compacted).map_err(PageError::internal)?;
+            // Best-effort compaction manifest update; if another writer raced, next sync compacts.
+            let _ = state
+                .write_object(
+                    &object_name(&state.user, MANIFEST_KEY),
+                    new_generation,
+                    "application/json",
+                    compacted_bytes,
+                )
+                .await;
         }
-        let mut db = open_database(&extension, &path).map_err(PageError::internal)?;
-        let result = (|| -> Result<T, PageError> {
-            let tx = db.transaction()?;
-            tx.execute_batch("PRAGMA defer_foreign_keys = ON;")?;
-            ensure_pages_schema(&tx)?;
-            let result = operation(&tx)?;
-            tx.commit()?;
-            Ok(result)
-        })();
-        let value = result?;
-        db.query_row("SELECT cloudsync_terminate()", [], |_| Ok(()))?;
-        db.close()
-            .map_err(|(_, error)| PageError::internal(error))?;
-        let file = std::fs::read(&path)?;
-        Ok((value, file))
-    })
-    .await
-    .map_err(PageError::internal)??;
-    state
-        .upload_database(&state.user, generation, file)
-        .await
-        .map_err(PageError::internal)?;
-    Ok(result)
+        return Ok(value);
+    }
+    Err(PageError::Conflict(
+        "Concurrent workspace updates exceeded retry limit".to_owned(),
+    ))
 }
 
-fn list_pages_file(path: &Path) -> Result<Vec<PageMetadata>, PageError> {
-    let db = Connection::open(path)?;
-    if !table_exists(&db, "pages")? {
+fn list_pages_conn(db: &Connection) -> Result<Vec<PageMetadata>, PageError> {
+    if !table_exists(db, "pages")? {
         return Ok(Vec::new());
     }
     let mut statement = db.prepare(
@@ -226,12 +431,11 @@ fn list_pages_file(path: &Path) -> Result<Vec<PageMetadata>, PageError> {
     Ok(pages)
 }
 
-fn get_page_file(path: &Path, id: &str) -> Result<Page, PageError> {
-    let db = Connection::open(path)?;
-    if !table_exists(&db, "pages")? {
+fn get_page_conn(db: &Connection, id: &str) -> Result<Page, PageError> {
+    if !table_exists(db, "pages")? {
         return Err(PageError::NotFound(format!("Page '{id}' was not found")));
     }
-    fetch_page(&db, id)
+    fetch_page(db, id)
 }
 
 fn fetch_page(db: &Connection, id: &str) -> Result<Page, PageError> {
@@ -496,34 +700,6 @@ pub fn open_database(
     Ok(db)
 }
 
-pub fn merge(db: &mut Connection, since: i64, body: &[u8]) -> Result<(i64, Vec<u8>)> {
-    let tx = db.transaction()?;
-    tx.execute_batch("PRAGMA defer_foreign_keys = ON;")?;
-    ensure_pages_schema(&tx)?;
-    let before: i64 = tx.query_row(
-        "SELECT COALESCE(MAX(db_version), 0) FROM cloudsync_changes",
-        [],
-        |row| row.get(0),
-    )?;
-    if since > before {
-        bail!("Remote checkpoint exceeds stored version");
-    }
-    if !body.is_empty() {
-        tx.query_row("SELECT cloudsync_payload_apply(?1)", [body], |_| Ok(()))?;
-    }
-    let version = tx.query_row(
-        "SELECT COALESCE(MAX(db_version), 0) FROM cloudsync_changes",
-        [],
-        |row| row.get(0),
-    )?;
-    let payload: Option<Vec<u8>> = tx.query_row(
-        "SELECT cloudsync_payload_encode(tbl, pk, col_name, col_value, col_version, db_version, site_id, cl, seq) FROM cloudsync_changes WHERE db_version > ?1 AND db_version <= ?2",
-        [since, version], |row| row.get(0),
-    )?;
-    tx.commit()?;
-    Ok((version, payload.unwrap_or_default()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -725,52 +901,6 @@ mod tests {
             pages.push(page?);
         }
         Ok(pages)
-    }
-
-    #[test]
-    #[ignore = "requires SQLITE_SYNC_EXTENSION and its native dependencies"]
-    fn merge_upgrades_existing_database_and_applies_new_rows() -> Result<()> {
-        let extension = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .join(std::env::var("SQLITE_SYNC_EXTENSION")?);
-        let mut destination = open_database(&extension, ":memory:")?;
-        let source = open_database(&extension, ":memory:")?;
-        for db in [&destination, &source] {
-            db.execute_batch(include_str!(
-                "../../frontend/src/data/db/migrations/0000_pages.sql"
-            ))?;
-            db.query_row("SELECT cloudsync_init('pages', 'cls', 2)", [], |_| Ok(()))?;
-        }
-        destination
-            .execute_batch("INSERT INTO pages VALUES ('existing', NULL, 'Existing', '[]', 1);")?;
-        let before: i64 =
-            destination.query_row("SELECT MAX(db_version) FROM cloudsync_changes", [], |row| {
-                row.get(0)
-            })?;
-        source.execute_batch("INSERT INTO pages VALUES ('new', NULL, 'Initial', '[]', 2); UPDATE pages SET title = 'Edited' WHERE id = 'new';")?;
-        let incoming: Vec<u8> = source.query_row(
-            "SELECT cloudsync_payload_encode(tbl, pk, col_name, col_value, col_version, db_version, site_id, cl, seq) FROM cloudsync_changes",
-            [],
-            |row| row.get(0),
-        )?;
-        let (version, _) = merge(&mut destination, before, &incoming)?;
-        assert!(version > before);
-        let title: String =
-            destination.query_row("SELECT title FROM pages WHERE id = 'new'", [], |row| {
-                row.get(0)
-            })?;
-        assert_eq!(title, "Edited");
-        let existing: String =
-            destination.query_row("SELECT title FROM pages WHERE id = 'existing'", [], |row| {
-                row.get(0)
-            })?;
-        assert_eq!(existing, "Existing");
-        assert_eq!(merge(&mut destination, version, &incoming)?.0, version);
-        for db in [destination, source] {
-            db.query_row("SELECT cloudsync_terminate()", [], |_| Ok(()))?;
-            db.close().map_err(|(_, error)| error)?;
-        }
-        Ok(())
     }
 
     #[test]

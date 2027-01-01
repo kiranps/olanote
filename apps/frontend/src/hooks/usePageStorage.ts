@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from "react";
 import type { DatabaseConnection } from "../data/db";
 import { PageStorage, type StorageState } from "../features/pages/persistence";
 import type { PageChange } from "../features/pages/types";
+import type { GcsSyncOptions } from "../lib/sqlite_sync";
 
 export function usePageStorage() {
   const queryClient = useQueryClient();
@@ -58,9 +59,9 @@ export function usePageStorage() {
     storageError:
       query.error instanceof Error ? query.error.message : undefined,
     flush: () => storage?.flush() ?? Promise.resolve(),
-    sync: async (endpoint: string) => {
+    sync: async (options: GcsSyncOptions) => {
       if (!storage) throw new Error("Page storage is unavailable.");
-      await storage.sync(endpoint);
+      await storage.sync(options);
     },
     clear: async () => {
       if (!storage) throw new Error("Page storage is unavailable.");
